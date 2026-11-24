@@ -1425,3 +1425,27 @@ Linux (10,9 MB, sha256 `1399b7af…`), notas em português e inglês citando #2,
 Bazzite marcados como experimentais (distrobox ainda não testado num aparelho). A distro WSL `AoC-Recomp` de testes
 anteriores foi removida; `C:\aoc-pkgtest` e `C:\aoc-lt` ficaram para o dono apagar (o ambiente do agente não
 remove pastas na raiz do C:).
+
+## Sessão 20 — 2026-11-24 (notebook): levantamento das issues
+
+Lidas as 16 issues abertas e os anexos (`aoc-report.zip` da #16, #20, #23 e #24, registros da geração da #12 e #18,
+`aoc.log` da #13), cruzados com o que a 0.1.6 corrigiu.
+
+- **Respondidas e fechadas em nome do dono** (pela API, token do GCM): #2, #12, #18 e #19 como resolvidas na 0.1.6;
+  #11 (não reproduz; o guia orienta 7-Zip/WinRAR), #21 (elogio) e #1 (60 fps ainda não existe; aponta a #13).
+- **#2:** um usuário confirmou em 22/11 que a geração funciona num Steam Machine. É a primeira confirmação do
+  distrobox num aparelho real.
+- **#17 e #23 são o mesmo defeito:** perda de dispositivo no início da cinemática do Daruk (capítulo 2). Os dois logs da
+  #23 (RTX 3060) dão `device fault ... write invalid at 0` e `upload submit failed (-4)`, nas duas tentativas.
+  Conferido no runtime: `robustness2` ligado inteiro, sem endereço de buffer em shader, todos os push descriptors pelo
+  `rec_push`. Suspeito principal: o gravador (`vk_rec`, ligado na NVIDIA) com as cópias de leitura, a mesma combinação
+  da perda residual já anotada no handover; o comentário de `rec_begin` (`runtime/vk_rec.c`) descreve a mesma
+  assinatura nas placas AMD, motivo de o gravador vir desligado nelas. Pedida na #23 uma corrida com
+  `vk_recorder = 0` e `crumb_draws = 1`.
+- **Impacto no Deck:** mexer no gravador não chega ao Deck (já roda sem ele); mudar o padrão na NVIDIA só depois de
+  medir pelo CSV de uma sessão do dono no RTX 3050. Correção no tradutor invalida o cache de shaders inteiro; a da #16
+  (kernel/escalonador) precisa de uma sessão do dono no Deck; a da #20 fica restrita ao Polaris.
+- **#16:** travada na tela de resultado de "Air and Lightning"; pilhas das threads no handover.
+- **#24:** o relatório anexado é de 13/11 (0.1.2) e não serve; o dono decidiu não tratar saves do Switch por enquanto.
+- **#20:** mundo invisível numa RX 580 (Polaris), sem erro no log.
+- Pedidos: 60 fps/ultrawide/DLSS (#13, #6, #14) e gerar sem os NSPs (#10). Ordem de prioridade no handover §6.

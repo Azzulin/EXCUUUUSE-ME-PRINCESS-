@@ -119,6 +119,48 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 
+- **Sessão 20 (2026-11-24): levantamento das issues abertas; as resolvidas foram respondidas e fechadas.**
+  Respondidas e fechadas em nome do dono: **#2** (o distrobox **funcionou num Steam Machine**, relato de um usuário em
+  22/11: primeira confirmação num aparelho real), **#18** (os dois logs eram da 0.1.5), **#12** (`windres`, corrigido na
+  0.1.6), **#19** (AVX2/motivo na 0.1.6), **#11**, **#21** (elogio) e **#1** (pergunta sobre 60 fps). Continuam abertas,
+  por prioridade:
+  1. **#17 + #23: perda de dispositivo no início da cinemática do Daruk (capítulo 2). Trava a história.** São o mesmo
+     defeito ("liberar o campeão Gorum" = Daruk). Os dois registros da #23 (0.1.5 e 0.1.6, RTX 3060, driver 621.24,
+     Windows, sem mods) terminam igual: `vk: device fault address 0: write invalid at 0, precision 0x1000`, breadcrumb
+     "início de uma parte da submissão" (sem breadcrumb por draw) e `FATAL: vk: upload submit failed (-4)`, logo depois
+     de `hid: first non-zero vibration` (a cena começa). A #17 caiu no `vkQueueSubmit2` (-4), sem relatório. Na NVIDIA
+     o gravador (`vk_rec`) vem ligado, e a "perda de dispositivo residual" conhecida (item mais abaixo, gravador +
+     cópias de leitura) é suspeita: as cópias de 1 por segundo do gravador de estado estão sempre ligadas desde a sessão
+     13. Conferido no código: `robustness2` é ligado inteiro (descritor nulo não falha), o runtime não usa endereço de
+     buffer em shader, e todo `vkCmdPushDescriptorSetKHR` passa pelo `rec_push`. **Pedido em 2026-11-24** (comentário
+     na #23, aguardando o relatório): uma corrida com `vk_recorder = 0` e `crumb_draws = 1` no `aoc.ini` (qualquer
+     seção; `cfg.c` aceita chave sem o prefixo `AOC_`). Uma corrida responde às duas perguntas: se não cair, a culpa é do gravador; se cair, o log nomeia
+     o draw (prefixos das chaves dos shaders), como no compute `fbb562b2` da sessão do RTX 3050. O notebook do dono
+     também é NVIDIA (RTX 3050): reproduz quando houver um save antes do capítulo 2.
+     Reforça a suspeita: o comentário de `rec_begin` (`runtime/vk_rec.c`) conta que, no projeto de origem do runtime,
+     o gravador derrubava placas AMD com **a mesma assinatura** (perda de dispositivo com o breadcrumb num início de
+     parte de submissão, resolvida por `vk_recorder = 0`); por isso ele vem desligado na AMD. **Impacto no Deck de
+     qualquer correção no gravador: nenhum** (RADV = AMD, gravador já desligado). Desligá-lo também na NVIDIA põe as
+     chamadas Vulkan de volta na thread que submete, como já roda em toda AMD (o RX 7800 XT da #16 fica em 30 fps
+     assim); medir pelo CSV de uma sessão do dono no RTX 3050 antes de mudar o padrão.
+  2. **#16: travada depois da missão "Air and Lightning" (Vah Medoh)**, na tela de resultado que escurece. O relatório
+     completo veio (RX 7800 XT, 0.1.5): sem apresentação há 10 s, thread principal `0x1042` esperando endereço
+     (`main+0x104b5b4`), `0x1044` esperando o lock de `0x1043`, que espera uma condvar
+     (`main+0x1a3e974 < main+0x1a58724 < main+0x1639cb0 < main+0xfecb70`), e `0x1021` (prioridade 30) rodando em
+     `sdk+0x173320`. Precisa chegar à missão para reproduzir.
+  3. **#24: save do Switch dá tela preta.** O relatório anexado é antigo (0.1.2, 13/11, o defeito do logo corrigido na
+     0.1.4) e não serve. Suspeita: save do jogo 1.4.1 no 1.3.0. **Decisão do dono: não mexer em saves do Switch por
+     enquanto.**
+  4. **#20: mundo invisível numa RX 580 (Polaris/GCN4, RADV 26.3, Garuda, 0.1.5).** Só céu, névoa, HUD e minimapa; o
+     log não mostra erro nem draw pulado. Parece próprio dessa geração (o Deck, RDNA2, desenha certo).
+  5. **60 fps, resolução, ultrawide e DLSS (#13, #6, #14).** Usuários aplicam um pacote de patches da comunidade e
+     relatam que os 60 fps às vezes não pegam (a #22, fechada, mostrou o efeito do Magnesis quebrado a 60 fps). O DLSS
+     depende do `nvngx_dlss.dll`, que não vem no pacote (os usuários descobriram sozinhos); o overlay não mostra o modo
+     DLSS mesmo quando o log diz que está ligado (relato na #13). Mais de 1080p exige os patches de resolução no gerador.
+  6. **#10: gerar de novo sem os NSPs.** Falta o `check` aceitar a geração sem NSPs quando o `build/` já tem o ExeFS e
+     o `romfs.bin` conferidos.
+  Anexos lidos (dados não confiáveis) ficaram só na pasta temporária da sessão. Sem commit de código.
+
 - **Sessão 19 (2026-11-20): passo a passo conferido contra as issues; forja no SteamOS/Bazzite por distrobox.**
   Corrigidos em `tools/make_build.py` (detalhes em `docs/historico.md`): pasta temporária do MSYS2 (#12),
   `romfs.bin` sempre na pasta do Linux, inventário por conteúdo na primeira vez no Linux, recusa da versão Windows
@@ -127,7 +169,8 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
   Depois: o botão virou **GERAR / BUILD**; pasta do Linux bilíngue; **caminho do Linux validado num Ubuntu 24.04
   limpo**, com quatro correções que o Arch não mostrava (CPUID no `sha256.c`, fonte do menu sem `#embed`, headers
   Vulkan 1.4.363 baixados, bibliotecas de reserva para a SDL3 do sniper em `lib/fallback` e `lib-fallback`).
-  **Pendente:** testar o distrobox de verdade (SteamOS do Deck do dono ou Bazzite) e o `pkexec` num desktop antes
+  **Pendente:** testar o distrobox de verdade (confirmado por um usuário num Steam Machine em 22/11, issue #2; falta
+  Bazzite) e o `pkexec` num desktop antes
   de soltar a 0.1.6 (os guias já citam "a partir da 0.1.6"); `make_release.py` agora empacota `aoc-launcher.bin`
   e `lib-fallback/`. Responder as issues #12, #18 e #19.
   **Versão 0.1.6** commitada (`b4cc4a0`) e empacotada em `build/release/` (Windows 69,0 MB, sha256 `8a6c9504…`;

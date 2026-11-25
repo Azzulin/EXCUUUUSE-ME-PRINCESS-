@@ -16,6 +16,8 @@ que já está no disco com o tamanho e a data do dlc.json não é extraída de n
 
     python3 tools/extract_dlc.py --game-dir "Game Files" --keys "Game Files/prod.keys"
 
+(sem --game-dir/--keys, os caminhos de tools/dump_paths.py)
+
 Lê os NSPs no lugar. As chaves ficam só em memória e nunca são impressas.
 """
 from __future__ import annotations
@@ -29,6 +31,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dump_paths  # noqa: E402
 import nx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,12 +101,13 @@ def copy_verified(sec: nx.SectionReader, dst: Path) -> tuple[int, str]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--game-dir", type=Path, default=ROOT / "Game Files")
-    ap.add_argument("--keys", type=Path, default=None, help="padrão: prod.keys na pasta do jogo")
+    ap.add_argument("--game-dir", type=Path, default=None, help="padrão: tools/dump_paths.py")
+    ap.add_argument("--keys", type=Path, default=None, help="padrão: tools/dump_paths.py")
     ap.add_argument("--out", type=Path, default=ROOT / "build" / "v130")
     ap.add_argument("--force", action="store_true", help="extrai de novo mesmo com a imagem no disco")
     args = ap.parse_args(argv)
-    keys = nx.load_keys(args.keys or args.game_dir / "prod.keys")
+    dump_paths.resolve(args)
+    keys = nx.load_keys(args.keys)
     args.out.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out / "dlc.json"
     try:
@@ -113,9 +117,16 @@ def main(argv=None) -> int:
     found = []
     for path in sorted(p for p in args.game_dir.rglob("*.nsp")):
         with path.open("rb") as f:
-            _, entries = nx.container_entries(f, path.stat().st_size)
-            tickets = nx.common_tickets(f, entries)
-            for nca in nx.nca_inventory(f, entries, keys):
+            # A pasta pode ser compartilhada com outros jogos: um NSP que nem abre fica de fora (o inventário do passo
+            # check já disse o motivo); erros dentro de um DLC do AoC continuam parando a extração.
+            try:
+                _, entries = nx.container_entries(f, path.stat().st_size)
+                tickets = nx.common_tickets(f, entries)
+                ncas = nx.nca_inventory(f, entries, keys)
+            except ValueError as e:
+                print(f"{path.name}: ignorado, não abriu ({e})")
+                continue
+            for nca in ncas:
                 tid = int(nca.title_id, 16)
                 if nca.content_type != 5 or not 0 < tid - AOC_BASE < 0x1000:
                     continue

@@ -2,7 +2,7 @@
 setlocal
 rem Build do AoC Recomp pelo WSL, em qualquer maquina com o repositorio clonado.
 rem 1) prepara o WSL (clang, lld, ninja, venv Python) - pode pedir a senha do sudo do Ubuntu na primeira vez
-rem 2) extrai o codigo do jogo de "Game Files\" se ainda nao foi extraido
+rem 2) extrai o codigo do jogo de "Game Files\" (ou da pasta do config.local.toml) se ainda nao foi extraido
 rem 3) gera o C e compila em ~/aoc-build (disco do Linux)
 rem O log completo fica em build\build-wsl.log.
 cd /d "%~dp0..\.."
@@ -21,9 +21,12 @@ if errorlevel 1 (
     echo Ou escolha outra como padrao: wsl --set-default NOME
     goto :fim
 )
-if not exist "build\v130\exefs\main" if not exist "Game Files\prod.keys" (
+rem Sem o codigo extraido, o dump tem de estar em "Game Files\" ou o config.local.toml tem de apontar para ele
+rem (tools\dump_paths.py; o tools\build.py confere de verdade e diz onde procurou).
+if not exist "build\v130\exefs\main" if not exist "Game Files\prod.keys" if not exist "config.local.toml" (
     echo ERRO: faltam os arquivos do jogo.
-    echo Coloque em "%CD%\Game Files\" os NSPs da base, do update 1.3.0 e dos DLCs, e o seu prod.keys.
+    echo Coloque em "%CD%\Game Files\" os NSPs da base, do update 1.3.0 e dos DLCs, e o seu prod.keys,
+    echo ou aponte para outra pasta no config.local.toml ^(modelo em config.example.toml^).
     goto :fim
 )
 

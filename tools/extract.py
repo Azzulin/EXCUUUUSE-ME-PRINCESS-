@@ -15,6 +15,10 @@ Exemplo (a partir da raiz do repositório):
     python3 tools/extract.py inventory --game-dir "Game Files" --keys "Game Files/prod.keys"
     python3 tools/extract.py exefs     --game-dir "Game Files" --keys "Game Files/prod.keys"
 
+Sem --game-dir/--keys, os caminhos vêm de tools/dump_paths.py (AOC_GAME_DIR/AOC_KEYS, config.local.toml, "Game
+Files/"; o prod.keys também é procurado em Keys/ ao lado da pasta dos NSPs). A pasta pode ter pacotes de outros jogos:
+cada um é identificado pelo conteúdo e os que não são do AoC ficam de fora.
+
 Lê os arquivos no lugar (não copia o NCA de 10 GB). As chaves ficam só em memória e nunca são impressas.
 O mesclar do RomFS da base com o update (BKTR) vem num passo seguinte.
 """
@@ -27,6 +31,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dump_paths  # noqa: E402
 import nx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,16 +42,24 @@ UPDATE_VERSION = 327680   # o número de título do update 1.3.0, o único que o
 
 
 def scan(game_dir: Path, keys: dict) -> list[dict]:
+    """Cada NSP/XCI da pasta (subpastas inclusive) com o papel que o conteúdo diz. Um pacote que não abre (outro jogo
+    com ticket personalizado, chave que falta, arquivo truncado) sai com papel "ilegivel" e o motivo, sem parar a
+    varredura: a pasta pode ser compartilhada com outros jogos."""
     found = []
     for path in sorted(p for p in game_dir.rglob("*") if p.suffix.lower() in (".nsp", ".xci")):
-        with path.open("rb") as f:
-            kind, entries = nx.container_entries(f, path.stat().st_size)
-            tickets = nx.common_tickets(f, entries)
-            ncas = nx.nca_inventory(f, entries, keys)
-            try:
-                cnmt = nx.package_version(f, ncas, keys, tickets)
-            except ValueError:
-                cnmt = None
+        try:
+            with path.open("rb") as f:
+                kind, entries = nx.container_entries(f, path.stat().st_size)
+                tickets = nx.common_tickets(f, entries)
+                ncas = nx.nca_inventory(f, entries, keys)
+                try:
+                    cnmt = nx.package_version(f, ncas, keys, tickets)
+                except ValueError:
+                    cnmt = None
+        except (ValueError, OSError) as e:
+            found.append({"path": path, "container": path.suffix.lower()[1:], "role": "ilegivel", "title_id": "?",
+                          "version": None, "ncas": [], "tickets": 0, "error": str(e)})
+            continue
         meta = [n for n in ncas if n.content_type == 1]
         package_tid = cnmt[0] if cnmt else meta[0].title_id if meta else (ncas[0].title_id if ncas else "?")
         version = cnmt[1] if cnmt else None
@@ -68,6 +81,8 @@ def describe(pkgs: list[dict]) -> None:
     for p in pkgs:
         version = "" if p["version"] is None else f"v{p['version']}  "
         print(f"[{p['role']:8s}] {p['title_id']}  {version}{p['path'].name}")
+        if p.get("error"):
+            print(f"         não abriu: {p['error']}")
         for n in p["ncas"]:
             secs = ", ".join(f"{i}:{n.section_kind(i)}" for i in n.sections())
             print(f"         {n.content_name:10s} {n.size / 2**20:10.1f} MiB  keygen 0x{n.key_generation:02x}"
@@ -80,6 +95,11 @@ def cmd_inventory(args, keys) -> int:
     roles = [p["role"] for p in pkgs]
     # Cada problema sai também numa linha "@@PROBLEM <código> <detalhe>", que tools/make_build.py traduz para o jogador.
     problems = []
+    # Sem a base ou o update e com pacotes que não abriram, o mais provável é o prod.keys (de outro console, velho
+    # demais) e não a falta do arquivo: esse problema vem primeiro, que é o que o make_build.py mostra.
+    unreadable = roles.count("ilegivel")
+    if unreadable and (roles.count("base") != 1 or not roles.count("update")):
+        problems.append(("unreadable", unreadable, f"{unreadable} pacote(s) não abriram; confira o prod.keys"))
     if roles.count("base") != 1:
         problems.append(("base", roles.count("base"), f"esperada 1 base, achei {roles.count('base')}"))
     if roles.count("update") > 1:
@@ -221,12 +241,15 @@ def cmd_hactool_home(args, keys) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=("inventory", "exefs", "romfs-list", "romfs-index", "hactool-home"))
-    ap.add_argument("--game-dir", type=Path, default=ROOT / "Game Files")
-    ap.add_argument("--keys", type=Path, default=ROOT / "Game Files" / "prod.keys")
+    ap.add_argument("--game-dir", type=Path, default=None, help="padrão: tools/dump_paths.py")
+    ap.add_argument("--keys", type=Path, default=None, help="padrão: tools/dump_paths.py")
     ap.add_argument("--work", type=Path, default=ROOT / "build" / "v130")
     ap.add_argument("--base-only", action="store_true", help="ExeFS da base 1.0.0 em vez do update")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args(argv)
+    dump_paths.resolve(args)
+    nx.require(args.game_dir.is_dir(), f"a pasta do jogo não existe: {args.game_dir}")
+    nx.require(args.keys.is_file(), f"prod.keys não encontrado (procurei {args.keys} e Keys/ ao lado da pasta do jogo)")
     keys = nx.load_keys(args.keys)
     if args.command == "inventory":
         return cmd_inventory(args, keys)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -223,9 +224,78 @@ class InventoryTest(unittest.TestCase):
         rc, problems = self.inventory([fake_pkg("dlc", 0, "c.nsp")])
         self.assertEqual((rc, sorted(p[0] for p in problems)), (1, ["base", "update"]))
 
+    def test_unreadable_packages_point_at_the_keys(self):
+        bad = dict(fake_pkg("dlc", None, "x.nsp"), role="ilegivel", title_id="?", error="Não é NCA3")
+        rc, problems = self.inventory([bad, fake_pkg("dlc", 0, "c.nsp")])
+        self.assertEqual((rc, problems[0]), (1, ["unreadable", "1"]))
+
+    def test_another_games_package_does_not_get_in_the_way(self):
+        other = dict(fake_pkg("dlc", None, "x.nsp"), role="ilegivel", title_id="?", error="Ticket personalizado")
+        rc, problems = self.inventory([fake_pkg("base", 0, "a.nsp"), fake_pkg("update", 327680, "b.nsp"), other])
+        self.assertEqual((rc, problems), (0, []))
+
     def test_every_problem_has_a_message_for_the_player(self):
-        for code in ("base", "update", "updates", "wrong_update"):
+        for code in ("base", "update", "updates", "wrong_update", "unreadable"):
             self.assertIn("p_" + code, make_build.TEXT)
+
+
+import dump_paths  # noqa: E402  (só a biblioteca padrão)
+
+
+class DumpPathsTest(unittest.TestCase):
+    """Onde as ferramentas acham os NSPs e o prod.keys (tools/dump_paths.py)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.games = self.root / "GamesFiles"
+        self.games.mkdir()
+        self.env = {k: os.environ.pop(k, None) for k in (dump_paths.ENV_GAME, dump_paths.ENV_KEYS)}
+
+    def tearDown(self):
+        for k, v in self.env.items():
+            if v is not None:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def put_keys(self, path: Path) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# sintético\n")
+        return path
+
+    def test_keys_in_a_keys_folder_beside_the_dumps(self):
+        keys = self.put_keys(self.root / "Keys" / "prod.keys")
+        self.assertEqual(dump_paths.keys_file(self.games, None, {}), keys)
+
+    def test_keys_in_the_dump_folder_come_first(self):
+        self.put_keys(self.root / "Keys" / "prod.keys")
+        inside = self.put_keys(self.games / "prod.keys")
+        self.assertEqual(dump_paths.keys_file(self.games, None, {}), inside)
+
+    def test_no_keys_points_into_the_dump_folder(self):
+        self.assertEqual(dump_paths.keys_file(self.games, None, {}), self.games / "prod.keys")
+
+    def test_order_cli_env_config(self):
+        cfg = {"game_dir": str(self.root / "cfg"), "keys": str(self.root / "cfg.keys")}
+        self.assertEqual(dump_paths.game_dir(None, cfg), self.root / "cfg")
+        os.environ[dump_paths.ENV_GAME] = str(self.root / "env")
+        self.assertEqual(dump_paths.game_dir(None, cfg), self.root / "env")
+        self.assertEqual(dump_paths.game_dir(self.games, cfg), self.games)
+        self.assertEqual(dump_paths.keys_file(self.games, None, cfg), self.root / "cfg.keys")
+
+    def test_unexpanded_placeholder_counts_as_not_given(self):
+        keys = self.put_keys(self.root / "Keys" / "prod.keys")
+        self.assertEqual(dump_paths.keys_file(self.games, "{input:keys}", {}), keys)
+        self.assertEqual(dump_paths.game_dir("{game}", {}), dump_paths.DEFAULT_GAME_DIR)
+
+    def test_relative_config_path_starts_at_the_repository(self):
+        self.assertEqual(dump_paths.game_dir(None, {"game_dir": "x/y"}), dump_paths.ROOT / "x" / "y")
+
+    def test_local_config_section(self):
+        cfg = self.root / "config.local.toml"
+        cfg.write_text("[dump]\ngame_dir = 'C:\\Users\\a\\GamesFiles'\n", encoding="utf-8")
+        self.assertEqual(dump_paths.local_config(cfg), {"game_dir": "C:\\Users\\a\\GamesFiles"})
+        self.assertEqual(dump_paths.local_config(self.root / "nada.toml"), {})
 
 
 class MakeBuildTest(unittest.TestCase):

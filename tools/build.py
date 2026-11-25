@@ -3,7 +3,8 @@
 
 Passos (cada um pula o que já está feito):
 
-0. `extract` — se build/v130/exefs não existir (máquina nova), extrai o ExeFS do NSP do update em "Game Files/".
+0. `extract` — se build/v130/exefs não existir (máquina nova), extrai o ExeFS do NSP do update em "Game Files/" (ou
+             na pasta que tools/dump_paths.py indicar: AOC_GAME_DIR, config.local.toml).
 1. `gen`   — recomp/gen.py: ExeFS 1.3.0 → C em <work>/generated/ (~600 MB, ~3 min).
 2. `guest` — compila todo o C gerado em objetos e junta em <work>/lib/libaoc_guest.a. As ~35 funções gigantes do
              `main` (um arquivo de 1–7 MB de C cada) recebem flags que cortam os passes do LLVM que crescem de forma
@@ -74,17 +75,25 @@ def need(tool: str) -> str:
 
 
 def step_extract(args) -> None:
-    """Numa máquina nova o ExeFS ainda não existe: extrai do NSP do update em "Game Files/" (tools/extract.py)."""
-    game, keys = ROOT / "Game Files", ROOT / "Game Files" / "prod.keys"
+    """Numa máquina nova o ExeFS ainda não existe: extrai do NSP do update (tools/extract.py). A pasta dos NSPs e o
+    prod.keys vêm de tools/dump_paths.py ("Game Files/" na raiz, ou o que AOC_GAME_DIR/AOC_KEYS ou o
+    config.local.toml disserem)."""
+    import dump_paths
+    config = dump_paths.local_config()
+    game = dump_paths.game_dir(None, config)
+    keys = dump_paths.keys_file(game, None, config)
     if args.exefs != ROOT / "build" / "v130" / "exefs":
         sys.exit(f"ERRO: ExeFS não encontrado em {args.exefs}")
-    if not keys.exists() or not any(game.rglob("*.nsp")):
+    if not keys.exists() or not game.is_dir() or not any(game.rglob("*.nsp")):
         sys.exit("ERRO: o código do jogo ainda não foi extraído e não achei o dump.\n"
-                 f"  Coloque os NSPs (base, update 1.3.0 e DLCs) e o prod.keys em: {game}\n"
-                 "  (a pasta 'Game Files' fica na raiz do repositório e é ignorada pelo git)")
-    print("extract: ExeFS ausente, extraindo do update 1.3.0 em 'Game Files/'")
-    subprocess.run([sys.executable, str(ROOT / "tools" / "extract.py"), "inventory"], check=True)
-    subprocess.run([sys.executable, str(ROOT / "tools" / "extract.py"), "exefs"], check=True)
+                 f"  Procurei os NSPs (base, update 1.3.0 e DLCs) em: {game}\n"
+                 f"  e o prod.keys em: {keys} (ou numa pasta Keys ao lado da pasta dos NSPs).\n"
+                 "  Ponha-os em 'Game Files/' na raiz do repositório (ignorada pelo git) ou aponte para outra pasta\n"
+                 "  no config.local.toml (modelo em config.example.toml) ou em AOC_GAME_DIR/AOC_KEYS.")
+    print(f"extract: ExeFS ausente, extraindo do update 1.3.0 em {game}")
+    where = ["--game-dir", str(game), "--keys", str(keys)]
+    subprocess.run([sys.executable, str(ROOT / "tools" / "extract.py"), "inventory"] + where, check=True)
+    subprocess.run([sys.executable, str(ROOT / "tools" / "extract.py"), "exefs"] + where, check=True)
     subprocess.run([sys.executable, str(ROOT / "tools" / "inspect_dump.py"), "--exefs", str(args.exefs)], check=True)
 
 

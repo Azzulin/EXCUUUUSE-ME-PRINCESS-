@@ -13,7 +13,8 @@ como ele funciona e como se faz um.
 Windows e no Linux e tem duas telas, no padrão do launcher do B2recomp (uma janela que primeiro gera o jogo e depois vira o
 launcher do jogo; nada copiado de lá, que é GPL):
 
-- **Gerar** (até a 0.1.5, "forja"): a pessoa aponta a pasta com a **própria cópia** (NSPs da base, update 1.3.0, DLCs e `prod.keys`), marca
+- **Gerar** (até a 0.1.5, "forja"): a pessoa aponta a pasta com a **própria cópia** (NSPs da base, update 1.3.0, DLCs;
+  o `prod.keys` é achado nela, numa pasta `Keys` ao lado ou escolhido em **Escolher…**, e vai como `--keys`), marca
   os destinos e clica em **GERAR** (**BUILD** em inglês). Por baixo ele roda `tools/make_build.py` e lê as linhas `@@PLAN`,
   `@@STEP <id> run|ok|skip|fail`, `@@NEED wsl` e `@@DONE`. Aparece enquanto o jogo deste PC não existe, depois de uma
   atualização (o `VERSION` difere do `build/forge-state.json` que o `make_build.py` grava no fim) e em "Gerar de novo". Os nomes internos `forge-state.json` e `build/logs/forge-*.log` ficaram, para uma
@@ -30,8 +31,21 @@ No repositório, `launcher.bat` compila o launcher na primeira vez (`python3 too
 `--linux` no WSL, contra o sniper; `--out` escolhe outra pasta) e o abre.
 
 ```sh
-python tools/make_build.py --game-dir "D:/dump" --deck --windows [--with-romfs] [--send] [--lang en] [--check-only]
+python tools/make_build.py --game-dir "D:/dump" [--keys "D:/Keys/prod.keys"] --deck --windows [--with-romfs] [--send] [--lang en] [--check-only]
 ```
+
+**Onde ficam o dump e as chaves** (`tools/dump_paths.py`, o mesmo para todas as ferramentas): a pasta dos NSPs vem de
+`--game-dir`, senão `AOC_GAME_DIR`, senão `game_dir` na seção `[dump]` do `config.local.toml` (modelo em
+`config.example.toml`; caminho do Windows vale no WSL, relativo parte da raiz), senão `Game Files/`. O `prod.keys` vem
+de `--keys`, `AOC_KEYS` ou `keys` do mesmo arquivo; sem eles é procurado na pasta dos NSPs, em `Keys/` (ou `keys/`)
+**ao lado** dela e em `Keys/` dentro dela. Assim uma pasta central de vários projetos (por exemplo `RecompHub\GamesFiles`
+com os NSPs e `RecompHub\Keys\prod.keys`) serve sem cópia. A pasta pode ter pacotes de outros jogos: o inventário
+identifica cada um pelo conteúdo, e um que nem abre (ticket personalizado, chave faltando) vira `ilegivel` sem parar a
+varredura; só se faltar a base ou o update é que isso vira o problema `unreadable` ("confira o prod.keys"). Um
+placeholder de launcher não expandido (`{input:keys}`) conta como não informado.
+
+No `recomplauncher.json` o `prod.keys` é a entrada compartilhada `switch.prod-keys` (`--keys {input:keys}`): o hub ou
+o RecompLauncher guardam um só `prod.keys` para todos os jogos de Switch e o passam aqui.
 
 Passos (os prontos são pulados, então gerar de novo é incremental):
 
@@ -72,7 +86,8 @@ maiúsculas e o hash muda. Com o tradutor em `prebuilt/xlate/linux-x64`, o `buil
 
 Atalho: clique duas vezes em `build.bat` na raiz (chama `tools\windows\build_wsl.bat`) — confere o WSL, faz este
 passo, extrai o ExeFS de `Game Files/` se faltar e roda o passo 3, gravando o log em `build\build-wsl.log`. Funciona em
-qualquer máquina com o repositório clonado e o dump em `Game Files/`. Ou, no terminal do WSL:
+qualquer máquina com o repositório clonado e o dump em `Game Files/` (ou onde o `config.local.toml` apontar). Ou, no
+terminal do WSL:
 
 ```sh
 bash "<repositório>/tools/setup_wsl.sh"
@@ -90,7 +105,7 @@ As referências (`refs/`) vêm de `sh tools/fetch_refs.sh` — no Windows, pelo 
 ## 2. Extrair o jogo (Fase 0, já feito uma vez)
 
 ```sh
-python3 tools/extract.py inventory          # confere base, update 1.3.0 e DLCs em "Game Files/"
+python3 tools/extract.py inventory          # confere base, update 1.3.0 e DLCs ("Game Files/" ou dump_paths.py)
 python3 tools/extract.py exefs              # build/v130/exefs/ (código do jogo)
 # RomFS mesclado: no Windows, tools\windows\merge_romfs.bat → build\v130\romfs.bin
 python3 tools/extract_dlc.py                # build/v130/dlc-<title id>.bin (um por DLC; opcional)

@@ -28,7 +28,9 @@ ser compartilhado.
 1. **O update é o 1.3.0?** No nome do NSP, `v327680` é o 1.3.0; `v458752` é o 1.4.1, que ainda não funciona. Na
    dúvida, o gerador lê cada arquivo antes de compilar qualquer coisa e para com uma mensagem clara se o update for de
    outra versão (no Windows, **Só conferir** faz só isso, em segundos).
-2. **O `prod.keys` está na mesma pasta dos NSPs?** Ele tem de vir do mesmo console de onde o jogo foi extraído.
+2. **Onde está o `prod.keys`?** Na mesma pasta dos NSPs ou numa pasta `Keys` ao lado dela (por exemplo
+   `Jogos\GamesFiles` com os NSPs e `Jogos\Keys\prod.keys`); em qualquer outro lugar, o launcher deixa escolher o
+   arquivo. Ele tem de vir do mesmo console de onde o jogo foi extraído. A pasta dos NSPs pode ter outros jogos.
 3. **Onde vai ficar a pasta `AoC-Recomp`?** Num disco com ~45 GB livres, numa pasta simples como `C:\Jogos` ou
    `D:\Jogos`. Evite Área de Trabalho, Documentos e Downloads quando o **OneDrive** os sincroniza (ele tentaria enviar
    25 GB) e evite `C:\Arquivos de Programas` (sem permissão de escrita).
@@ -47,7 +49,8 @@ ser compartilhado.
    [7-Zip](https://www.7-zip.org/) ou o WinRAR.
 3. Abra o **`AoC-Launcher.exe`** dentro dela. O Windows pode dizer que "protegeu o computador" (o programa não é
    assinado): clique em *Mais informações* → *Executar assim mesmo*.
-4. **SUA CÓPIA** — clique em **Procurar…** e escolha a pasta com os NSPs e o `prod.keys`.
+4. **SUA CÓPIA** — clique em **Procurar…** e escolha a pasta com os NSPs. O `prod.keys` é achado nela ou numa pasta
+   `Keys` ao lado; se estiver em outro lugar, use **Escolher…** na linha do `prod.keys`.
    Quatro pontos verdes: tudo encontrado.
 5. **ONDE VAI JOGAR** — marque **Steam Deck / Linux**, **Windows (este PC)** ou os dois.
 6. Clique em **GERAR** (embaixo, à direita; até a versão 0.1.5 o botão se chamava **FORJAR**) e deixe o PC trabalhar. A
@@ -93,7 +96,8 @@ feito pelo launcher; os comandos abaixo são só para abri-lo.
    Das próximas vezes, basta `./aoc-launcher` dentro de `AoC-Recomp` (alguns gerenciadores de arquivos também o abrem
    com dois cliques). Se faltar no seu sistema alguma biblioteca de que a janela do launcher precisa (`libdecor`,
    `libXss`, `libpulse`…), ele usa uma cópia que traz consigo, só do que falta: nada para instalar.
-3. **SUA CÓPIA** — **Procurar…** e escolha a pasta com os NSPs e o `prod.keys`. Deixe **Steam Deck / Linux**
+3. **SUA CÓPIA** — **Procurar…** e escolha a pasta com os NSPs (o `prod.keys` nela, numa pasta `Keys` ao lado ou
+   em **Escolher…**). Deixe **Steam Deck / Linux**
    marcado: a mesma pasta é o jogo deste PC e do Deck.
 4. Clique em **GERAR**. Na primeira vez o launcher instala o compilador, e como depende do sistema:
 
@@ -177,8 +181,8 @@ contêiner, rode `distrobox rm aoc-recomp`.
 
 **Antes de gerar**
 
-- **Ponto vermelho em "Seus arquivos"**: o arquivo não está na pasta escolhida. O `prod.keys` precisa estar na mesma
-  pasta dos NSPs. Os NSPs podem ter qualquer nome: sem o ID no nome o launcher mostra "conferido ao gerar" e o
+- **Ponto vermelho em "Seus arquivos"**: o arquivo não está na pasta escolhida. O `prod.keys` é procurado na pasta dos
+  NSPs e numa pasta `Keys` ao lado dela; em outro lugar, aponte-o com **Escolher…**. Os NSPs podem ter qualquer nome: sem o ID no nome o launcher mostra "conferido ao gerar" e o
   primeiro passo da geração os identifica pelo conteúdo.
 - **"O update da sua pasta é de outra versão"** ou **"o código do jogo extraído não é o da versão 1.3.0"**: o port só
   funciona com o update **1.3.0** (v327680). O update 1.4.1 (v458752) ainda não é aceito. Troque o NSP do update pelo

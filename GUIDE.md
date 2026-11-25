@@ -29,7 +29,9 @@ when something goes wrong.
 1. **Is the update 1.3.0?** In the NSP's name, `v327680` is 1.3.0; `v458752` is 1.4.1, which does not work yet. If you
    are not sure, the builder reads each file before compiling anything and stops with a clear message when the update
    is another version (on Windows, **Only check** does just that, in seconds).
-2. **Is `prod.keys` in the same folder as the NSPs?** It must come from the same console the game was dumped from.
+2. **Where is `prod.keys`?** In the same folder as the NSPs or in a `Keys` folder beside it (for example
+   `Games\GamesFiles` with the NSPs and `Games\Keys\prod.keys`); anywhere else, the launcher lets you pick the file.
+   It must come from the same console the game was dumped from. The NSP folder may hold other games too.
 3. **Where will the `AoC-Recomp` folder live?** On a disk with ~45 GB free, in a plain folder such as `C:\Games` or
    `D:\Games`. Avoid Desktop, Documents and Downloads when **OneDrive** syncs them (it would try to upload 25 GB),
    and avoid `C:\Program Files` (no write permission).
@@ -48,7 +50,8 @@ when something goes wrong.
    [7-Zip](https://www.7-zip.org/) or WinRAR.
 3. Open **`AoC-Launcher.exe`** inside it. Windows may say it "protected your PC" (the program is not signed):
    click *More info* → *Run anyway*.
-4. **YOUR COPY** — click **Browse…** and pick the folder with your NSPs and `prod.keys`.
+4. **YOUR COPY** — click **Browse…** and pick the folder with your NSPs. `prod.keys` is found in it or in a `Keys`
+   folder beside it; if it is somewhere else, use **Choose…** on the `prod.keys` line.
    Four green dots mean everything was found.
 5. **WHERE YOU WILL PLAY** — tick **Steam Deck / Linux**, **Windows (this PC)**, or both.
 6. Click **BUILD** (bottom right; up to version 0.1.5 it was called **FORGE**) and let the PC work. The first time takes
@@ -94,7 +97,8 @@ Everything is done by the launcher; the commands below are only to start it.
    Next time, `./aoc-launcher` inside `AoC-Recomp` is enough (some file managers also open it with a double click).
    If your system lacks a library the launcher's window needs (`libdecor`, `libXss`, `libpulse`…), it uses a copy it
    carries, only of what is missing: nothing to install.
-3. **YOUR COPY** — **Browse…** and pick the folder with your NSPs and `prod.keys`. Keep **Steam Deck / Linux**
+3. **YOUR COPY** — **Browse…** and pick the folder with your NSPs (`prod.keys` in it, in a `Keys` folder beside it,
+   or through **Choose…**). Keep **Steam Deck / Linux**
    ticked: the same folder is the game for this PC and for the Deck.
 4. Click **BUILD**. The first time the launcher installs the compiler, and how depends on your system:
 
@@ -178,8 +182,8 @@ container, `distrobox rm aoc-recomp`.
 
 **Before building**
 
-- **A red dot in "Your files"**: the file is not in the chosen folder. `prod.keys` must sit in the same folder as the
-  NSPs. The NSPs can have any name: without the ID in the name the launcher shows "checked when building" and the
+- **A red dot in "Your files"**: the file is not in the chosen folder. `prod.keys` is looked for in the NSP folder and
+  in a `Keys` folder beside it; anywhere else, point to it with **Choose…**. The NSPs can have any name: without the ID in the name the launcher shows "checked when building" and the
   build's first step identifies them by their contents.
 - **"The update in your folder is another version"** or **"the extracted game code is not version 1.3.0"**: the port
   only works with update **1.3.0** (v327680). Update 1.4.1 (v458752) is not accepted yet. Replace the update NSP with

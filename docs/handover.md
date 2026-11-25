@@ -52,8 +52,10 @@ Números-chave (detalhes em `docs/aoc.md`):
    com o gerador; o TotK traz `platform/linux.c` e a SDL3. Variáveis `AOC_*`, arquivo `aoc.ini`.
 4. Ritmo padrão "Original 30"; 60 fps é opcional e vem depois (três stubs de frame-step do nxnative).
 5. Documentação em pt-BR.
-6. O dump fica em `Game Files/` na raiz do repositório (ignorado pelo git). Saídas em `build/`, `generated/`,
-   `dist/`, ferramentas externas em `toolchain/` — tudo ignorado.
+6. O dump fica em `Game Files/` na raiz do repositório (ignorado pelo git) **ou fora dele**: `tools/dump_paths.py`
+   decide para todas as ferramentas (`--game-dir`/`--keys`, `AOC_GAME_DIR`/`AOC_KEYS`, `config.local.toml`; o
+   `prod.keys` também em `Keys/` ao lado da pasta dos NSPs). Desde a sessão 21 o dono guarda o dump no RecompHub.
+   Saídas em `build/`, `generated/`, `dist/`, ferramentas externas em `toolchain/` — tudo ignorado.
 
 ## 3. Máquinas e lugares
 
@@ -72,7 +74,7 @@ Comum às duas:
 | O quê | Onde |
 |---|---|
 | Repositório remoto (**público**) | https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS- (o nome antigo, `Blonde-Z-and-her-friends`, redireciona) |
-| Dump do jogo | `<repo>\Game Files\` (NSPs + `prod.keys` + `title.keys`) — nunca no git |
+| Dump do jogo | Notebook: `%USERPROFILE%\Documents\RecompHub\GamesFiles\` (NSPs, junto com dumps de outros projetos) e `...\RecompHub\Keys\` (`prod.keys`, `title.keys`). Ainda há uma cópia em `<repo>\Game Files\`. Nunca no git |
 | RomFS mesclado e ExeFS extraído | `<repo>\build\v130\` (`romfs.bin` + `romfs.bin.sha256`, `exefs\`, relatórios dos censos) |
 | hactool | `<repo>\toolchain\hactool-1.4.0-win\hactool.exe` |
 | Trabalho do build (no WSL) | `~/aoc-build/`: `generated/`, `obj/`, `lib/libaoc_guest.a`, `host/aoc` (dev), `dist/aoc` (Deck), `toolchain/sniper`, `deps/`, `dl/` |

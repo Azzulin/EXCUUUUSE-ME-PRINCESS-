@@ -19,7 +19,8 @@ program with Vulkan rendering, for the **Steam Deck** first and mid-range PCs (L
 1. Download the **launcher** package from the *Releases* page: `AoC-Recomp-<version>-Windows.zip` or
    `AoC-Recomp-<version>-Linux.tar.gz`.
 2. Extract it to a folder with ~45 GB free and open `AoC-Launcher.exe` (Windows) or `./aoc-launcher` (Linux).
-3. Pick the folder with your NSPs (base, update **1.3.0**, DLCs) and your `prod.keys`.
+3. Pick the folder with your NSPs (base, update **1.3.0**, DLCs). Your `prod.keys` can be in it, in a `Keys` folder
+   beside it, or anywhere you point the launcher to.
 4. Tick where you will play (this PC, the Steam Deck, or both) and click **BUILD**. The first time takes 1 to 2 hours:
    the launcher sets up the free tools it needs (a compiler; on Windows also WSL for the Deck version) and compiles the
    game. Then press **PLAY**, or copy the Deck folder to the Steam Deck.
@@ -46,7 +47,8 @@ Windows).
 1. Baixe o pacote do **launcher** na página *Releases*: `AoC-Recomp-<versão>-Windows.zip` ou
    `AoC-Recomp-<versão>-Linux.tar.gz`.
 2. Extraia numa pasta com ~45 GB livres e abra o `AoC-Launcher.exe` (Windows) ou o `./aoc-launcher` (Linux).
-3. Escolha a pasta com os seus NSPs (base, update **1.3.0**, DLCs) e o seu `prod.keys`.
+3. Escolha a pasta com os seus NSPs (base, update **1.3.0**, DLCs). O seu `prod.keys` pode estar nela, numa pasta
+   `Keys` ao lado ou onde você apontar no launcher.
 4. Marque onde vai jogar (este PC, o Steam Deck ou os dois) e clique em **GERAR**. A primeira vez leva de 1 a 2 horas:
    o launcher prepara sozinho as ferramentas gratuitas de que precisa (um compilador; no Windows também o WSL, para a
    versão do Deck) e compila o jogo. Depois é só apertar **JOGAR**, ou copiar a pasta do Deck para o Steam Deck.
@@ -94,7 +96,9 @@ Quem só quer jogar não precisa disto: o launcher acima faz tudo. Para trabalha
 
 1. Clone o repositório: `git clone https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-.git`.
 2. Crie a pasta `Game Files` na raiz do clone e coloque nela os NSPs da **base**, do **update 1.3.0** e dos
-   **DLCs**, e o seu **`prod.keys`**. Essa pasta é ignorada pelo git e nunca é enviada.
+   **DLCs**, e o seu **`prod.keys`**. Essa pasta é ignorada pelo git e nunca é enviada. Se o dump já mora em outro
+   lugar (uma pasta central de vários projetos, por exemplo), copie `config.example.toml` para `config.local.toml` e
+   aponte para ela; o `prod.keys` também é achado numa pasta `Keys` ao lado da pasta dos NSPs.
 3. O mesmo caminho do launcher, sem janela: `python tools/make_build.py --deck --windows` (Windows, no MSYS2 UCRT64)
    ou `python3 tools/make_build.py --deck` (Linux). Ou, só a parte do Linux, **`build.bat`** (na raiz), que:
    - confere se o WSL abre (e diz o que fazer se não abrir);

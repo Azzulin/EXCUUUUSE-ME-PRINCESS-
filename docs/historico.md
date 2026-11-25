@@ -1449,3 +1449,31 @@ Lidas as 16 issues abertas e os anexos (`aoc-report.zip` da #16, #20, #23 e #24,
 - **#24:** o relatório anexado é de 13/11 (0.1.2) e não serve; o dono decidiu não tratar saves do Switch por enquanto.
 - **#20:** mundo invisível numa RX 580 (Polaris), sem erro no log.
 - Pedidos: 60 fps/ultrawide/DLSS (#13, #6, #14) e gerar sem os NSPs (#10). Ordem de prioridade no handover §6.
+
+## Sessão 21 — 2026-11-25 (notebook): dump e chaves fora do repositório (RecompHub)
+
+O dono está juntando os projetos numa pasta única e portátil, `Documentos\RecompHub`, com os NSPs de todos os jogos em
+`GamesFiles\` e as chaves em `Keys\` (`prod.keys`, `title.keys`). Até aqui tudo supunha o `prod.keys` **dentro** da
+pasta dos NSPs.
+
+- **`tools/dump_paths.py`** (novo): um só lugar decide onde estão os NSPs e o `prod.keys` — `--game-dir`/`--keys` →
+  `AOC_GAME_DIR`/`AOC_KEYS` → seção `[dump]` do `config.local.toml` → `Game Files/`; sem `--keys`, o `prod.keys` é
+  procurado na pasta dos NSPs, em `Keys/` ao lado dela e em `Keys/` dentro dela. Caminho do Windows no
+  `config.local.toml` vale no WSL (`/mnt/c/...`); placeholder não expandido (`{input:keys}`) conta como ausente.
+  `extract.py`, `extract_dlc.py`, `merge_romfs.py`, `make_build.py`, `build.py` (passo `extract`) e os censos usam ele.
+  `config.example.toml` reescrito para o que é lido de verdade.
+- **Pasta compartilhada:** `extract.scan` não para num pacote que não abre (ticket personalizado, chave faltando);
+  ele vira `ilegivel` com o motivo. Sem a base ou o update e com pacotes ilegíveis, o inventário dá o problema novo
+  `unreadable` ("confira o prod.keys") antes do "falta a base". `extract_dlc.py` e `nx.dlc_romfs` pulam o que não abre.
+- **Launcher:** a linha do `prod.keys` mostra onde ele foi achado (`Keys\prod.keys`, caminho inteiro na dica), tem
+  **Escolher…** para um arquivo em qualquer lugar e **Automático** para voltar à busca; `launcher.ini` ganhou
+  `keys_file`; o `make_build.py` recebe `--keys` sempre que há chave.
+- **`recomplauncher.json`:** o `prod.keys` virou a entrada `keys` com `"shared": "switch.prod-keys"` e o `prepare`
+  passa `--keys {input:keys}`, como o esquema oficial prevê: o RecompHub usa o `prod.keys` das Configurações dele.
+  Válido pelo esquema oficial (`rhub perfil recomplauncher.json` do RecompHub). A receita do hub para o AoC
+  (`catalogs/receitas/aoc.toml`) também passa o `prod.keys` das Configurações como `--keys`.
+- **Medido** na pasta do hub, sem `--keys`: `extract.py inventory` acha base, update 1.3.0 (v327680) e os 4 DLCs,
+  ignora o `.pkg` de PS4 da mesma pasta e acha `RecompHub\Keys\prod.keys`; `make_build.py --check-only` passa, também
+  com `--keys "{input:keys}"` literal. 28 testes de `tests/test_tools.py` passam (7 novos de `DumpPathsTest`, 2 de
+  inventário). Launcher compilado no MSYS2.
+- O repositório ainda tem a própria `Game Files\` (~13 GB, a mesma cópia do hub); não foi apagada.

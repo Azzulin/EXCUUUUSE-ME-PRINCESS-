@@ -20,7 +20,10 @@ Ao terminar uma sessão de trabalho: atualize `docs/handover.md` (estado e próx
 
 ## Como o projeto é montado
 
-- O dump fica em **`Game Files/`** na raiz (NSPs da base, update 1.3.0 e DLCs + `prod.keys`), ignorado pelo git.
+- O dump fica em **`Game Files/`** na raiz (NSPs da base, update 1.3.0 e DLCs + `prod.keys`), ignorado pelo git, ou
+  fora do repositório: `tools/dump_paths.py` decide (`--game-dir`/`--keys`, `AOC_GAME_DIR`/`AOC_KEYS`,
+  `config.local.toml`; o `prod.keys` também em `Keys/` ao lado da pasta dos NSPs). No notebook do dono o dump mora no
+  RecompHub (`Documentos\RecompHub\GamesFiles` e `Documentos\RecompHub\Keys`).
 - Tudo compila **no PC, pelo WSL2** (`build.bat` na raiz, ou `tools/build.py --work ~/aoc-build` no WSL). O diretório
   de trabalho fica no disco do Linux, nunca em `/mnt/c` ou `/mnt/d`.
 - O Steam Deck **não compila**: recebe uma pasta única `dist/aoc-deck/` copiada pelo dono (layout em
@@ -40,7 +43,8 @@ Ao terminar uma sessão de trabalho: atualize `docs/handover.md` (estado e próx
 
 Este repositório pode ficar público. Dados do jogo vivem fora dele e tudo derivado fica em pastas ignoradas.
 
-- O dump e as chaves ficam em `Game Files/` (ignorado; as ferramentas usam esse caminho por padrão). As ferramentas
+- O dump e as chaves ficam em `Game Files/` (ignorado; as ferramentas usam esse caminho por padrão) ou fora do
+  repositório (`tools/dump_paths.py`; `config.local.toml` é ignorado pelo git e barrado pelo `check_content`). As ferramentas
   recebem o caminho do arquivo de chaves e leem sozinhas. **Valores de chave nunca aparecem em saída, log, comando
   ou arquivo.** Tokens do GitHub também não: nunca em arquivo nem em `.git/config`.
 - Tudo extraído ou gerado vai para `build/` ou `generated/`; a pasta para o Deck vai para `dist/`.

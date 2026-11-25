@@ -2,7 +2,7 @@
 
 Mesmo processo de tools/windows/merge_romfs.ps1, em Python para rodar no Windows e no Linux (o launcher usa este):
 
-  python tools/merge_romfs.py [--game-dir "Game Files"] [--keys <prod.keys>]
+  python tools/merge_romfs.py [--game-dir "Game Files"] [--keys <prod.keys>]   (padrões: tools/dump_paths.py)
 
 1. prepara build/v130/tmp/hactool-home/.switch/{prod,title}.keys (tools/extract.py hactool-home; valores nunca exibidos);
 2. liga (hardlink) os NSPs da base e do update com nomes ASCII (o hactool do Windows não abre caminhos Unicode);
@@ -88,10 +88,13 @@ def run_hactool(args: list, env=None, log=None) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--game-dir", type=Path, default=ROOT / "Game Files")
-    ap.add_argument("--keys", type=Path, help="padrão: prod.keys na pasta do jogo")
+    ap.add_argument("--game-dir", type=Path, default=None, help="padrão: tools/dump_paths.py")
+    ap.add_argument("--keys", type=Path, help="padrão: tools/dump_paths.py (pasta do jogo ou Keys/ ao lado dela)")
     args = ap.parse_args()
-    keys = args.keys or args.game_dir / "prod.keys"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import dump_paths
+    dump_paths.resolve(args)
+    keys = args.keys
     if OUT.exists():
         print(f"{OUT} já existe; apague-o para refazer")
         return 0

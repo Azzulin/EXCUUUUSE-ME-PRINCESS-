@@ -353,12 +353,18 @@ class SectionFile:
 
 
 def dlc_romfs(game_dir: Path, keys: dict[str, bytes], prefix: str = "01002B00111A3"):
-    """(title id, SectionFile) do RomFS de cada NSP de DLC em game_dir. O NSP fica aberto enquanto o gerador vive."""
+    """(title id, SectionFile) do RomFS de cada NSP de DLC em game_dir. O NSP fica aberto enquanto o gerador vive.
+    A pasta pode ter NSPs de outros jogos: um que nem abre fica de fora."""
     for path in sorted(p for p in Path(game_dir).rglob("*.nsp")):
         f = path.open("rb")
-        _, entries = container_entries(f, path.stat().st_size)
-        tickets = common_tickets(f, entries)
-        for nca in nca_inventory(f, entries, keys):
+        try:
+            _, entries = container_entries(f, path.stat().st_size)
+            tickets = common_tickets(f, entries)
+            ncas = nca_inventory(f, entries, keys)
+        except ValueError:
+            f.close()
+            continue
+        for nca in ncas:
             if nca.content_type != 5 or not nca.title_id.startswith(prefix):
                 continue
             key = nca_ctr_key(nca, keys, tickets)

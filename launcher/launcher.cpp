@@ -72,12 +72,12 @@ enum Str {
     T_NO_PYTHON, T_UPDATE_NOTE, T_GRAPHICS, T_CONTROLS, T_GFX_NOTE, T_CTL_NOTE, T_PLAY, T_PLAYING, T_REPORT,
     T_REPORTING, T_REPORT_DONE, T_REPORT_FAIL, T_GAME_FOLDER, T_LOGS_FOLDER, T_FORGE_AGAIN, T_BACK_TO_GAME, T_SAVE,
     T_SAVED, T_SAVE_FAIL, T_CLOSE, T_FRAMERATE, T_FRAMERATE_VAL, T_FRAMERATE_DESC, T_UNSAVED, T_PLAY_FAIL, T_UNNAMED,
-    T_CPU_OLD, T_GAME_QUIT, T_COUNT
+    T_CPU_OLD, T_GAME_QUIT, T_PICK_KEYS, T_KEYS_AUTO, T_KEYS_TIP, T_KEYS_NOT_CHOSEN, T_COUNT
 };
 static const char *STR[T_COUNT][2] = {
     {"HYRULE WARRIORS  ·  RECOMPILADO", "HYRULE WARRIORS  ·  RECOMPILED"},
     {"SUA CÓPIA", "YOUR COPY"},
-    {"Pasta com os NSPs (base, update 1.3.0, DLCs) e o prod.keys", "Folder with the NSPs (base, update 1.3.0, DLCs) and prod.keys"},
+    {"Pasta com os NSPs (base, update 1.3.0, DLCs)", "Folder with the NSPs (base, update 1.3.0, DLCs)"},
     {"Procurar...", "Browse..."},
     {"pasta não encontrada", "folder not found"},
     {"Jogo base", "Base game"},
@@ -103,7 +103,8 @@ static const char *STR[T_COUNT][2] = {
     {"Só conferir", "Only check"},
     {"Cancelar", "Cancel"},
     {"PROGRESSO", "PROGRESS"},
-    {"1. Escolha a pasta com a sua cópia do jogo (NSPs e prod.keys).", "1. Pick the folder with your copy of the game (NSPs and prod.keys)."},
+    {"1. Escolha a pasta com a sua cópia do jogo (NSPs). O prod.keys é achado nela ou numa pasta Keys ao lado.",
+     "1. Pick the folder with your copy of the game (NSPs). prod.keys is found in it or in a Keys folder beside it."},
     {"2. Marque onde vai jogar: Steam Deck / Linux, Windows ou os dois.", "2. Tick where you will play: Steam Deck / Linux, Windows or both."},
     {"2. Deixe marcado Steam Deck / Linux (a pasta serve para este PC e para o Deck).",
      "2. Keep Steam Deck / Linux ticked (the folder works on this PC and on the Deck)."},
@@ -167,6 +168,10 @@ static const char *STR[T_COUNT][2] = {
      "This PC's processor lacks AVX2 (Intel Core 4th gen / AMD Ryzen or newer): the game cannot run on it."},
     {"O jogo fechou logo depois de abrir. Use Reportar problema... para mandar o registro.",
      "The game closed right after starting. Use Report a problem... to send its log."},
+    {"Escolher...", "Choose..."},
+    {"Automático", "Automatic"},
+    {"prod.keys usado (o conteúdo nunca é exibido):\n%s", "prod.keys in use (its contents are never shown):\n%s"},
+    {"(o arquivo escolhido não existe)", "(the chosen file does not exist)"},
 };
 static int g_lang = 0;   // 0 Portuguese, 1 English
 static const char *tr(Str s) { return STR[s][g_lang]; }
@@ -176,7 +181,8 @@ static std::string lab(Str s, const char *id) { return std::string(tr(s)) + "###
 // ---- paths and settings
 static fs::path g_exe_dir, g_root;
 struct Settings {
-    std::string game_dir, deck_host = "deck@steamdeck", win_work, wsl_distro, lang;
+    // keys_file: a prod.keys the player picked; empty = found next to the NSPs (find_keys)
+    std::string game_dir, keys_file, deck_host = "deck@steamdeck", win_work, wsl_distro, lang;
     bool deck = true, windows = false, send = false, with_romfs = false;
 };
 static Settings S;
@@ -213,6 +219,7 @@ static void settings_load() {
         if (eq == std::string::npos) continue;
         std::string k = line.substr(0, eq), v = line.substr(eq + 1);
         if (k == "game_dir") S.game_dir = v;
+        else if (k == "keys_file") S.keys_file = v;
         else if (k == "deck_host") S.deck_host = v;
         else if (k == "win_work") S.win_work = v;
         else if (k == "wsl_distro") S.wsl_distro = v;
@@ -225,7 +232,7 @@ static void settings_load() {
 }
 static void settings_save() {
     std::ofstream f(g_exe_dir / "launcher.ini");
-    f << "game_dir=" << S.game_dir << "\ndeck_host=" << S.deck_host << "\nwin_work=" << S.win_work
+    f << "game_dir=" << S.game_dir << "\nkeys_file=" << S.keys_file << "\ndeck_host=" << S.deck_host << "\nwin_work=" << S.win_work
       << "\nwsl_distro=" << S.wsl_distro << "\nlang=" << (g_lang ? "en" : "pt") << "\ndeck=" << S.deck
       << "\nwindows=" << S.windows << "\nsend=" << S.send << "\nwith_romfs=" << S.with_romfs << "\n";
 }
@@ -288,14 +295,33 @@ static std::string game_stop_reason() {
 struct DumpScan {
     int nsp = 0, dlc = 0;
     bool base = false, update = false, keys = false, exists = false;
+    std::string keys_at;   // the prod.keys in use (UTF-8), "" when none
 };
-static DumpScan scan_dump(const std::string &dir) {
+
+// The prod.keys: the one the player picked, else the first of the places tools/dump_paths.py keys_candidates looks
+// (in the NSP folder, in a Keys folder beside it, in a Keys folder inside it), so a shared folder of dumps can keep the
+// keys apart. Linux tells Keys from keys.
+static fs::path find_keys(const std::string &dir, const std::string &chosen) {
+    std::error_code ec;
+    if (!chosen.empty()) return fs::is_regular_file(upath(chosen), ec) ? upath(chosen) : fs::path();
+    if (dir.empty()) return {};
+    fs::path p = upath(dir);
+    while (!p.empty() && !p.has_filename() && p != p.root_path()) p = p.parent_path();   // "D:/dump/" → "D:/dump"
+    for (const fs::path &c : {p / "prod.keys", p.parent_path() / "Keys" / "prod.keys",
+                              p.parent_path() / "keys" / "prod.keys", p / "Keys" / "prod.keys", p / "keys" / "prod.keys"})
+        if (fs::is_regular_file(c, ec)) return c;
+    return {};
+}
+
+static DumpScan scan_dump(const std::string &dir, const std::string &keys_file) {
     DumpScan d;
     std::error_code ec;
+    fs::path k = find_keys(dir, keys_file);
+    d.keys = !k.empty();
+    if (d.keys) d.keys_at = u8(k);
     fs::path p = upath(dir);
     if (dir.empty() || !fs::is_directory(p, ec)) return d;
     d.exists = true;
-    d.keys = fs::is_regular_file(p / "prod.keys", ec);
     int seen = 0;
     for (auto it = fs::recursive_directory_iterator(p, fs::directory_options::skip_permission_denied, ec);
          it != fs::recursive_directory_iterator() && seen < 20000; it.increment(ec), seen++) {
@@ -600,6 +626,8 @@ static void finish_run() {   // the child ended
 static std::vector<std::string> build_args(bool check_only) {
     std::vector<std::string> a = {"-u", u8(g_root / "tools" / "make_build.py"), "--game-dir", S.game_dir,
                                   "--lang", g_lang ? "en" : "pt"};
+    fs::path keys = find_keys(S.game_dir, S.keys_file);   // the one the files panel shows
+    if (!keys.empty()) a.insert(a.end(), {"--keys", u8(keys)});
     if (S.deck) a.push_back("--deck");
     if (S.windows && IS_WINDOWS) a.push_back("--windows");
     if (S.deck && S.with_romfs) a.push_back("--with-romfs");
@@ -878,11 +906,16 @@ static void start_report() {
 
 // ---- folder dialog (SDL3 calls back, possibly on another thread)
 static std::mutex g_pick_lock;
-static std::string g_picked;
+static std::string g_picked, g_picked_keys;
 static void SDLCALL on_folder(void *, const char *const *list, int) {
     if (!list || !list[0]) return;
     std::lock_guard<std::mutex> g(g_pick_lock);
     g_picked = list[0];
+}
+static void SDLCALL on_keys_file(void *, const char *const *list, int) {
+    if (!list || !list[0]) return;
+    std::lock_guard<std::mutex> g(g_pick_lock);
+    g_picked_keys = list[0];
 }
 
 // ---- drawing helpers
@@ -1372,7 +1405,34 @@ static void screen_build(ImGuiIO &io, float pad, float t, DumpScan &scan, char *
         char d[48];
         snprintf(d, sizeof d, tr(T_DLC_N), scan.dlc);
         status_dot(scan.dlc > 0, tr(T_DLC), d);
-        status_dot(scan.keys, "prod.keys", scan.keys ? tr(T_KEYS_OK) : tr(T_MISSING));
+    }
+    if (scan.exists || !S.keys_file.empty()) {
+        // Found in the NSP folder: the usual line. Found elsewhere (a Keys folder beside it, or picked): its folder's
+        // name and the file, the whole path in the tooltip.
+        std::string where;
+        if (scan.keys) {
+            fs::path k = upath(scan.keys_at);
+            std::error_code ec;
+            bool in_dir = fs::equivalent(k.parent_path(), upath(S.game_dir), ec);
+            where = in_dir ? tr(T_KEYS_OK) : u8(k.parent_path().filename() / k.filename());
+        } else {
+            where = tr(S.keys_file.empty() ? T_MISSING : T_KEYS_NOT_CHOSEN);
+        }
+        status_dot(scan.keys, "prod.keys", where.c_str());
+        if (scan.keys && ImGui::IsItemHovered()) ImGui::SetTooltip(tr(T_KEYS_TIP), scan.keys_at.c_str());
+        ImGui::SameLine();
+        ImGui::BeginDisabled(running);
+        if (ImGui::SmallButton(lab(T_PICK_KEYS, "pickkeys").c_str())) {
+            static const SDL_DialogFileFilter keys_filter[] = {{"prod.keys", "keys"}};
+            std::string start = scan.keys ? u8(upath(scan.keys_at).parent_path()) : S.game_dir;
+            SDL_ShowOpenFileDialog(on_keys_file, nullptr, win, keys_filter, 1, start.empty() ? nullptr : start.c_str(),
+                                   false);
+        }
+        if (!S.keys_file.empty()) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(lab(T_KEYS_AUTO, "autokeys").c_str())) S.keys_file.clear();
+        }
+        ImGui::EndDisabled();
     }
     panel_end();
     ImGui::Dummy(ImVec2(0, gap - ImGui::GetStyle().ItemSpacing.y * 2));
@@ -1596,8 +1656,8 @@ int main(int argc, char **argv) {
     ImGui_ImplSDL3_InitForSDLRenderer(win, ren);
     ImGui_ImplSDLRenderer3_Init(ren);
 
-    DumpScan scan = scan_dump(S.game_dir);
-    std::string scanned_dir = S.game_dir;
+    DumpScan scan = scan_dump(S.game_dir, S.keys_file);
+    std::string scanned_dir = S.game_dir, scanned_keys = S.keys_file;
     char path_buf[1024], host_buf[256], work_buf[512], distro_buf[64];
     snprintf(path_buf, sizeof path_buf, "%s", S.game_dir.c_str());
     snprintf(host_buf, sizeof host_buf, "%s", S.deck_host.c_str());
@@ -1626,9 +1686,11 @@ int main(int argc, char **argv) {
                 snprintf(path_buf, sizeof path_buf, "%s", g_picked.c_str());
                 g_picked.clear();
             }
+            if (!g_picked_keys.empty()) S.keys_file = g_picked_keys, g_picked_keys.clear();
         }
         S.game_dir = path_buf, S.deck_host = host_buf, S.win_work = work_buf, S.wsl_distro = distro_buf;
-        if (S.game_dir != scanned_dir) scan = scan_dump(S.game_dir), scanned_dir = S.game_dir;
+        if (S.game_dir != scanned_dir || S.keys_file != scanned_keys)
+            scan = scan_dump(S.game_dir, S.keys_file), scanned_dir = S.game_dir, scanned_keys = S.keys_file;
         // a forge that ends well with the game for this PC turns the window into the launcher
         {
             std::string d;

@@ -32,7 +32,11 @@ Steps (each prints "@@STEP <id> <run|ok|fail|skip> <text>"; every other line is 
 
 Nothing here reads or prints key values: the key file's path goes to the tools that need it.
 
-  python tools/make_build.py --game-dir "D:/dump" --deck --windows [--send] [--with-romfs] [--lang en]
+The NSP folder and prod.keys may be anywhere (tools/dump_paths.py): --game-dir and --keys, else AOC_GAME_DIR and
+AOC_KEYS, else config.local.toml, else "Game Files/"; without --keys, prod.keys is looked for in the NSP folder and in
+a Keys/ folder beside it (a shared folder of dumps with the keys kept apart). The NSP folder may hold other games too.
+
+  python tools/make_build.py --game-dir "D:/dump" [--keys "D:/Keys/prod.keys"] --deck --windows [--send] [--lang en]
 """
 import argparse
 import hashlib
@@ -46,7 +50,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").is_file() else "?"
+sys.path.insert(0, str(ROOT / "tools"))
+import dump_paths  # noqa: E402  (só a biblioteca padrão)
+
+VERSION =(ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").is_file() else "?"
 BASE_ID, UPDATE_ID = "01002B00111A2000", "01002B00111A2800"
 WIN = os.name == "nt"
 DISTRO = "AoC-Recomp"   # the private WSL distro the tools step makes
@@ -81,6 +88,8 @@ TEXT = {
     # messages
     "no_dir": ("a pasta do jogo não existe: {0}", "the game folder does not exist: {0}"),
     "missing": ("faltam na pasta escolhida: {0}", "missing from the chosen folder: {0}"),
+    "no_keys": ("não achei o prod.keys: procurei {0} e uma pasta Keys ao lado da pasta do jogo",
+                "prod.keys not found: looked for {0} and a Keys folder beside the game folder"),
     "base": ("o jogo base (01002B00111A2000)", "the base game (01002B00111A2000)"),
     "update": ("o update 1.3.0 (01002B00111A2800)", "update 1.3.0 (01002B00111A2800)"),
     "disk": ("pouco espaço livre em {0}: {1:.0f} GB livres, a geração precisa de ~{2:.0f} GB",
@@ -115,6 +124,12 @@ TEXT = {
     "p_update": ("não achei o update 1.3.0 (01002B00111A2800) entre os NSPs da pasta",
                  "update 1.3.0 (01002B00111A2800) is not among the NSPs in the folder"),
     "p_updates": ("há mais de um update 1.3.0 na pasta; deixe só um", "there is more than one update 1.3.0 in the folder; keep one"),
+    "p_unreadable": ("{0} pacote(s) da pasta não abriram com o seu prod.keys e o jogo base ou o update 1.3.0 não "
+                     "foram achados. O prod.keys tem de ser do console de onde o jogo foi extraído e atual o bastante; "
+                     "o log diz o motivo de cada arquivo",
+                     "{0} package(s) in the folder would not open with your prod.keys and the base game or update "
+                     "1.3.0 was not found. prod.keys must come from the console the game was dumped from and be recent "
+                     "enough; the log says why for each file"),
     "p_wrong_update": ("o update da sua pasta é de outra versão (v{0}; o 1.4.1 é o v458752). O AoC Recomp só funciona "
                        "com o update 1.3.0 (v327680): troque o NSP do update pelo da 1.3.0 e gere de novo",
                        "the update in your folder is another version (v{0}; 1.4.1 is v458752). AoC Recomp only works "
@@ -317,9 +332,9 @@ def s_check(args) -> None:
     if not g.is_dir():
         raise StepFailed(tr("no_dir", g))
     nsps = sorted(g.rglob("*.nsp"))
-    out(f"{g}: {len(nsps)} NSP; prod.keys {'ok' if args.keys.is_file() else '--'}")
+    out(f"{g}: {len(nsps)} NSP; prod.keys {args.keys if args.keys.is_file() else '--'}")
     if not args.keys.is_file():
-        raise StepFailed(tr("missing", "prod.keys"))
+        raise StepFailed(tr("no_keys", args.keys))
     if not nsps:
         raise StepFailed(tr("no_nsp"))
     # The inventory needs cryptography: on Linux only once the venv exists. Until then it runs at the end of the tools
@@ -674,8 +689,11 @@ def main() -> int:
     global LANG
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # the launcher reads UTF-8
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--game-dir", type=Path, default=ROOT / "Game Files", help="folder with the NSPs and prod.keys")
-    ap.add_argument("--keys", type=Path, help="key file (default: prod.keys in the game folder)")
+    ap.add_argument("--game-dir", type=Path, default=None,
+                    help="folder with the NSPs (default: AOC_GAME_DIR, config.local.toml, 'Game Files/')")
+    ap.add_argument("--keys", type=Path,
+                    help="key file (default: AOC_KEYS, config.local.toml, prod.keys in the game folder or in a Keys "
+                         "folder beside it)")
     ap.add_argument("--deck", action="store_true", help="Steam Deck / Linux folder (dist/aoc-deck)")
     ap.add_argument("--windows", action="store_true", help="Windows version (dist/aoc-windows)")
     ap.add_argument("--with-romfs", action="store_true", help="Deck: also put romfs.bin in the folder (first install)")
@@ -694,8 +712,7 @@ def main() -> int:
                     help="setup for a launcher: build for this PC (Windows or Linux), print 'progress <0-1> <text>' lines")
     args = ap.parse_args()
     LANG = args.lang
-    args.game_dir = args.game_dir.expanduser()
-    args.keys = (args.keys or args.game_dir / "prod.keys").expanduser()
+    dump_paths.resolve(args)
     if args.win_work is None:
         args.win_work = Path("C:/aoc-win") if Path("C:/aoc-win/host").is_dir() else ROOT / "build/win"
     if args.prepare:   # the build for this PC: Windows folder on Windows, Deck/Linux folder on Linux

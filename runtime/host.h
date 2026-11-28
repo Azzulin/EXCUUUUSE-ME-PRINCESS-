@@ -239,6 +239,12 @@ void diag_setup(void);                                     // prof_start: asks f
 void diag_start(void);                                     // starts the recorder's thread, once
 void diag_frame(uint64_t frame);                           // perf_present
 void diag_audio(const float *lr, int frames);              // the mixed output, interleaved stereo, any thread
+// The audio renderer's health since the last call (audio_mixer.c): slowest render frame, the ring's lowest level
+// before a render (-1 no render), the device's underruns and missing frames, the sink's clipped and non-finite samples.
+// Also the renders that began back to back (bursts), the latest one past a frame after the previous, and the game's aux
+// effect exchanges that read or wrote audio the game's side had not caught up with (corrupted frames).
+typedef struct { double render_max_ms, queued_min_ms, lag_max_ms; uint64_t underruns, missing, clipped, nonfinite, bursts, aux_bad; } AudioHealth;
+void audio_health_take(AudioHealth *h, int rate);           // diag.c, once a second
 void diag_read(uint64_t bytes);                            // RomFS bytes read
 const char *diag_record_path(void);                        // input.c: this run's default input recording, or NULL
 void diag_attack_button(int y);                            // input.c: the regular attack button's state, every poll

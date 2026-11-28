@@ -9,10 +9,12 @@
 // single-producer single-consumer ring. The SDL audio thread drains that ring without taking any lock: an empty ring
 // plays silence and never blocks the render thread or the guest. AOC_AUDIO=none (or AOC_AUDIO_OFF) mixes without a
 // device; AOC_AUDIO_PREFILL_MS (0..500, default 20) is the queued audio the output waits for after start or underrun.
-// The device's clock paces the render thread, as the audio hardware paces the Switch's DSP (audio_mixer_pace_ns): a
-// frame is rendered when the ring holds less than the output target, max(prefill, two device periods), so the queue and
-// the delay from the game to the speakers stay there and the host and device clocks cannot drift apart. LASRecomp and
-// SavageWindRecomp pace their renderers by the SDL stream the same way. Without a device, while the renderer is
+// The device's clock paces the render thread, as the audio hardware paces the Switch's DSP (audio_mixer_steady_ns):
+// one frame at a time, spaced by the frame time scaled by how far the ring is from the output target, max(prefill, two
+// device periods), so the queue and the delay from the game to the speakers stay there whichever clock runs faster, and
+// two frames are never rendered back to back (the game's own effects, the aux rings, need one wake per frame). The
+// previous pacing (audio_mixer_pace_ns, AOC_AUDIO_PACE=legacy) rendered whenever the ring was below the target, capped
+// by a host-clock slot: it drifted with the device's clock. Without a device, while the renderer is
 // stopped and while the device takes nothing (a stall), the render thread keeps real time on its own timer; what piled
 // up meanwhile is skipped on the SDL thread once the device resumes (more than QUEUE_SLACK_MS above the target plus the
 // device's request), as MacNativeGames' audio_mixer.c trims its ring after a device stall.
@@ -30,12 +32,16 @@
 #include "audren.h"
 #include "host.h"
 #include "ipc.h"
+#include "platform/platform.h"
 
 #define MAX_FRAME 1024
 #define RING_FRAMES 16384            // stereo frames, about 340 ms at 48 kHz
 #define QUEUE_SLACK_MS 40            // queued audio above the target plus the device's request that ring_pull skips
 #define STALL_MS 50                  // the device took nothing this long (at least 4 periods): the timer paces
 #define SPLITTER_UNUSED 0xffffffffu
+#define RENDER_BINS 500              // render time histogram (AOC_TRACE=audio): 20 us bins up to 10 ms, then one overflow bin
+#define RENDER_BIN_NS 20000
+#define BLOWUP_PEAK 16.0f            // a stage whose output passes this (+24 dBFS) from a sane input has run away
 #define dm_guest_write_prepare(p, n) ((void)(p), (void)(n))   // guest memory is plain host memory on Windows
 
 typedef struct { float vol[24]; int32_t dest; uint8_t used; AudrenBiquadFloat biquads[2]; float state[2][2]; } SplitDest;
@@ -66,9 +72,163 @@ typedef struct Mixer {
     float *voice_peak; uint32_t *voice_frames;     // AOC_TRACE=audio: per voice since the last census (voice_census)
     float mix_peak_in[256], mix_peak_out[256];     // AOC_TRACE=audio: per mix, before and after its effects
     int prefill;                                   // render blocks
+    // Stage checks (stage_check): each voice, splitter destination and effect is named in the log the first time its
+    // output turns non-finite or runs away from a sane input. Bitmaps of the ones already named.
+    uint32_t *voice_named, *dest_named, *effect_named;
+    // AOC_TRACE=audio: render time of each frame (audio_mixer_frame_done) and the ring's lowest level since the last
+    // level line; nonfinite and clipped samples at the sink over the same window
+    uint32_t render_hist[RENDER_BINS + 1];
+    uint64_t render_max_ns, render_sum_ns, render_frames, win_nonfinite, win_clipped, win_bursts, win_aux_bad;
+    int64_t queued_min, lag_max_ns;
+    struct AudioDump *dump;                        // AOC_AUDIO_DUMP
 } Mixer;
 
 static _Atomic float device_volume = 1.0f;
+
+// ---- audio health, always on (diag.c's performance log reads it once a second through audio_health_take): the
+// slowest render frame, the ring's lowest level before a render, the device's underruns and missing frames, and the
+// sink's clipped and non-finite samples, all since the last read. A few atomics a frame; no lock.
+static _Atomic uint64_t health_render_max_ns, health_underruns, health_missing, health_clipped, health_nonfinite,
+    health_bursts, health_lag_max_ns, health_aux_bad;
+static _Atomic int64_t health_queued_min = -1;   // frames; -1 no render since the last read
+
+static void atomic_max_u64(_Atomic uint64_t *a, uint64_t v) {
+    uint64_t cur = atomic_load_explicit(a, memory_order_relaxed);
+    while (v > cur && !atomic_compare_exchange_weak_explicit(a, &cur, v, memory_order_relaxed, memory_order_relaxed)) {}
+}
+
+void audio_health_take(AudioHealth *h, int rate) {
+    h->render_max_ms = (double)atomic_exchange_explicit(&health_render_max_ns, 0, memory_order_relaxed) / 1e6;
+    int64_t q = atomic_exchange_explicit(&health_queued_min, -1, memory_order_relaxed);
+    h->queued_min_ms = q < 0 ? -1.0 : (double)q * 1000.0 / (rate > 0 ? rate : 48000);
+    h->underruns = atomic_exchange_explicit(&health_underruns, 0, memory_order_relaxed);
+    h->missing = atomic_exchange_explicit(&health_missing, 0, memory_order_relaxed);
+    h->clipped = atomic_exchange_explicit(&health_clipped, 0, memory_order_relaxed);
+    h->nonfinite = atomic_exchange_explicit(&health_nonfinite, 0, memory_order_relaxed);
+    h->bursts = atomic_exchange_explicit(&health_bursts, 0, memory_order_relaxed);
+    h->lag_max_ms = (double)atomic_exchange_explicit(&health_lag_max_ns, 0, memory_order_relaxed) / 1e6;
+    h->aux_bad = atomic_exchange_explicit(&health_aux_bad, 0, memory_order_relaxed);
+}
+
+// One pass over a buffer: its peak and whether any sample is NaN or infinite (x * 0 is NaN exactly for those; the
+// runtime is built without -ffast-math, so the compiler keeps the test). A NaN would pass the sink's clamp and every
+// peak meter, which compare with it and always get false.
+static int scan_bad(const float *b, int n, float *peak) {
+    float z = 0, p = *peak;
+    for (int k = 0; k < n; k++) {
+        z += b[k] * 0.0f;
+        float a = fabsf(b[k]);
+        p = a > p ? a : p;
+    }
+    *peak = p;
+    return z != z;
+}
+static int named_once(uint32_t *bits, int i) {
+    if (!bits || i < 0) return 0;
+    uint32_t bit = 1u << (i & 31);
+    if (bits[i >> 5] & bit) return 0;
+    bits[i >> 5] |= bit;
+    return 1;
+}
+
+// ---- AOC_AUDIO_DUMP=<file.wav>: what the device is given (after the ring: underrun gaps and skips included), as a
+// 32-bit float stereo WAV, for tools/audio_dump.py. The SDL callback (or the render thread without a device) copies
+// into a ring allocated at open; a thread of its own writes the file and rewrites the header's sizes every second, so a
+// forced quit leaves a readable file. A full ring drops the block and counts it (logged at close). Off by default.
+typedef struct AudioDump {
+    float *ring; uint64_t cap;                      // stereo frames
+    _Atomic uint64_t wr, rd, dropped;
+    _Atomic int run;
+    FILE *f; uint64_t frames; int rate;
+    PlatThread *thread;
+} AudioDump;
+
+static void dump_header(AudioDump *d) {
+    uint32_t data = d->frames * 8 > 0xffffffd0u ? 0xffffffd0u : (uint32_t)(d->frames * 8);
+    uint8_t h[44];
+    uint32_t riff = 36 + data, fmt = 16, rate = (uint32_t)d->rate, bps = rate * 8;
+    uint16_t tag = 3, ch = 2, align = 8, bits = 32;
+    memcpy(h, "RIFF", 4); memcpy(h + 4, &riff, 4); memcpy(h + 8, "WAVEfmt ", 8); memcpy(h + 16, &fmt, 4);
+    memcpy(h + 20, &tag, 2); memcpy(h + 22, &ch, 2); memcpy(h + 24, &rate, 4); memcpy(h + 28, &bps, 4);
+    memcpy(h + 32, &align, 2); memcpy(h + 34, &bits, 2); memcpy(h + 36, "data", 4); memcpy(h + 40, &data, 4);
+    long at = ftell(d->f);
+    fseek(d->f, 0, SEEK_SET);
+    fwrite(h, 1, sizeof h, d->f);
+    fseek(d->f, at, SEEK_SET);
+    fflush(d->f);
+}
+
+static void dump_drain(AudioDump *d) {
+    uint64_t rd = atomic_load_explicit(&d->rd, memory_order_relaxed);
+    uint64_t wr = atomic_load_explicit(&d->wr, memory_order_acquire);
+    while (rd < wr) {
+        uint64_t at = rd % d->cap, n = wr - rd;
+        if (n > d->cap - at) n = d->cap - at;
+        fwrite(d->ring + 2 * at, sizeof(float) * 2, (size_t)n, d->f);
+        d->frames += n;
+        rd += n;
+    }
+    atomic_store_explicit(&d->rd, rd, memory_order_release);
+}
+
+static void dump_thread(void *p) {
+    AudioDump *d = p;
+    int ticks = 0;
+    while (atomic_load_explicit(&d->run, memory_order_acquire)) {
+        plat_sleep_ms(50);
+        dump_drain(d);
+        if (++ticks % 20 == 0) dump_header(d);
+    }
+    dump_drain(d);
+    dump_header(d);
+}
+
+static AudioDump *dump_open(int rate) {
+    const char *path = cfg_get("AOC_AUDIO_DUMP");
+    if (!path || !*path) return NULL;
+    AudioDump *d = calloc(1, sizeof *d);
+    if (!d) return NULL;
+    d->cap = (uint64_t)rate * 4;   // 4 s: the writer runs every 50 ms
+    d->ring = calloc((size_t)d->cap * 2, sizeof(float));
+    d->rate = rate;
+    d->f = d->ring ? fopen(path, "wb") : NULL;
+    if (!d->f) {
+        rt_log("audio: AOC_AUDIO_DUMP: cannot write %s", path);
+        free(d->ring);
+        free(d);
+        return NULL;
+    }
+    dump_header(d);
+    atomic_store(&d->run, 1);
+    d->thread = plat_thread_new(dump_thread, d, "audio-dump");
+    if (!d->thread) rt_fatal("audio: cannot start the dump thread");
+    rt_log("audio: AOC_AUDIO_DUMP: writing the device's audio to %s (32-bit float stereo, %d Hz)", path, rate);
+    return d;
+}
+
+// The producer: SDL's audio thread, or the render thread when there is no device. Copies only.
+static void dump_put(AudioDump *d, const float *lr, uint32_t frames) {
+    if (!d) return;
+    uint64_t wr = atomic_load_explicit(&d->wr, memory_order_relaxed), rd = atomic_load_explicit(&d->rd, memory_order_acquire);
+    if (wr + frames - rd > d->cap) { atomic_fetch_add_explicit(&d->dropped, frames, memory_order_relaxed); return; }
+    for (uint32_t i = 0; i < frames; i++) {
+        uint64_t k = (wr + i) % d->cap;
+        d->ring[2 * k] = lr[2 * i];
+        d->ring[2 * k + 1] = lr[2 * i + 1];
+    }
+    atomic_store_explicit(&d->wr, wr + frames, memory_order_release);
+}
+
+static void dump_close(AudioDump *d) {
+    if (!d) return;
+    atomic_store(&d->run, 0);
+    plat_thread_join(d->thread);
+    rt_log("audio: AOC_AUDIO_DUMP: %llu frames written (%.1f s), %llu dropped", (unsigned long long)d->frames,
+           d->frames / (double)d->rate, (unsigned long long)atomic_load(&d->dropped));
+    fclose(d->f);
+    free(d->ring);
+    free(d);
+}
 
 float audio_device_volume(void) { return atomic_load(&device_volume); }
 
@@ -158,6 +318,8 @@ static void ring_pull(Mixer *m, float *out, uint32_t frames) {
         memset(out + 2 * n, 0, (size_t)(frames - n) * 2 * sizeof(float));
         atomic_fetch_add(&m->underruns, 1);
         atomic_fetch_add(&m->missing_frames, frames - n);
+        atomic_fetch_add_explicit(&health_underruns, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&health_missing, frames - n, memory_order_relaxed);
         m->ready = 0;
     }
     atomic_store_explicit(&m->rd, rd + n, memory_order_release);
@@ -173,6 +335,7 @@ static void SDLCALL sdl_pull(void *user, SDL_AudioStream *stream, int additional
         if (!frames) break;
         if (frames > 1024) frames = 1024;
         ring_pull(m, tmp, frames);
+        dump_put(m->dump, tmp, frames);
         if (!SDL_PutAudioStreamData(stream, tmp, (int)(frames * 2 * sizeof(float)))) break;
         additional -= (int)(frames * 2 * sizeof(float));
     }
@@ -226,6 +389,30 @@ int64_t audio_mixer_pace_ns(AudioRenderer *r, uint64_t now) {
     return ns < 500000 ? 500000 : ns;   // until the device has taken it below the target again
 }
 
+// The render thread's pacing with a device (audren.c render_thread): how long to wait before the next frame, 0 to
+// render now, -1 when the device does not pace (none, stopped, stalled: the thread's own timer does). The DSP renders
+// one frame every frame time on the clock the output plays by; here the device's clock is only seen through the ring,
+// so the spacing from the previous render follows the ring's level: one frame time scaled by 1 + 1/4 of the level's
+// relative distance from the target, between 0.75 and 1.5 frames. Over time the renders match the device's rate,
+// faster or slower than the host's clock, and the ring stays around its target; two renders never begin back to back,
+// so the game's thread is woken once per frame, as on the Switch (its own effects, the aux rings, depend on that: it
+// processes what each render sent and writes what the next one reads).
+int64_t audio_mixer_steady_ns(AudioRenderer *r, uint64_t now, uint64_t last_ns) {
+    Mixer *m = r->mixer;
+    if (!m || !m->device_ok || !atomic_load_explicit(&m->playing, memory_order_acquire)) return -1;
+    uint64_t pulled = atomic_load_explicit(&m->pulled_ns, memory_order_acquire);
+    if (!pulled || (now > pulled && now - pulled > m->stall_ns)) return -1;
+    uint64_t have = atomic_load(&m->wr) - atomic_load_explicit(&m->rd, memory_order_acquire);
+    const uint64_t frame_ns = (uint64_t)m->frame * 1000000000ull / (uint64_t)m->rate;
+    if (have + (uint64_t)m->frame > RING_FRAMES) return (int64_t)(frame_ns / 4);   // full: the device is behind
+    double k = 1.0 + 0.25 * ((double)have - (double)m->target) / (double)m->target;
+    k = k < 0.75 ? 0.75 : k > 1.5 ? 1.5 : k;
+    uint64_t due = last_ns + (uint64_t)(k * (double)frame_ns);
+    if (!last_ns || now >= due) return 0;
+    uint64_t wait = due - now;
+    return (int64_t)(wait > 1000000 ? 1000000 : wait);   // look at the ring again at least every millisecond
+}
+
 // Render thread only.
 static void output_push(Mixer *m, const float *lr, int frames) {
     uint64_t wr = atomic_load(&m->wr), rd = atomic_load_explicit(&m->rd, memory_order_acquire);
@@ -239,18 +426,42 @@ static void output_push(Mixer *m, const float *lr, int frames) {
         m->ring[2 * k + 1] = lr[2 * i + 1];
     }
     atomic_store_explicit(&m->wr, wr + (uint64_t)frames, memory_order_release);
-    if (!m->device_ok) atomic_store(&m->rd, wr + (uint64_t)frames);   // no device: the ring only keeps the latest frames
+    if (!m->device_ok) {   // no device: the ring only keeps the latest frames
+        atomic_store(&m->rd, wr + (uint64_t)frames);
+        dump_put(m->dump, lr, (uint32_t)frames);
+    }
+}
+
+// audren.c's render thread, after each frame it rendered (renderer lock held): how long voices_prepare, the mix and
+// the voice advance took.
+// A render that begins less than a quarter frame after the previous one is a burst: the DSP renders one frame per
+// frame time, and the game's own effects (aux, its CPU side woken once per renderer event) expect that cadence.
+void audio_mixer_frame_done(AudioRenderer *r, uint64_t ns, uint64_t gap_ns, int64_t lag_ns) {
+    Mixer *m = r->mixer;
+    if (!m) return;
+    atomic_max_u64(&health_render_max_ns, ns);
+    uint64_t frame_ns = (uint64_t)m->frame * 1000000000ull / (uint64_t)m->rate;
+    int burst = gap_ns < frame_ns / 4;
+    if (burst) atomic_fetch_add_explicit(&health_bursts, 1, memory_order_relaxed);
+    if (lag_ns > 0) atomic_max_u64(&health_lag_max_ns, (uint64_t)lag_ns);
+    if (!(rt_trace & RT_TRACE_AUDIO)) return;
+    m->win_bursts += (uint64_t)burst;
+    if (lag_ns > m->lag_max_ns) m->lag_max_ns = lag_ns;
+    uint64_t bin = ns / RENDER_BIN_NS;
+    m->render_hist[bin < RENDER_BINS ? bin : RENDER_BINS]++;
+    if (ns > m->render_max_ns) m->render_max_ns = ns;
+    m->render_sum_ns += ns;
+    m->render_frames++;
 }
 
 static int mix_valid(AudioRenderer *r, int32_t id);
 static float *mixbuf(Mixer *m, int i);
+// A mix's peak over its buffers; INFINITY when one of them holds a non-finite sample.
 static float mix_peak(AudioRenderer *r, Mixer *m, int mix) {
     float peak = 0;
-    for (int c = 0; c < r->mixes[mix].buffer_count; c++) {
-        const float *b = mixbuf(m, m->offset[mix] + c);
-        for (int k = 0; k < m->frame; k++) if (fabsf(b[k]) > peak) peak = fabsf(b[k]);
-    }
-    return peak;
+    int bad = 0;
+    for (int c = 0; c < r->mixes[mix].buffer_count; c++) bad |= scan_bad(mixbuf(m, m->offset[mix] + c), m->frame, &peak);
+    return bad ? INFINITY : peak;
 }
 static void mix_effects_traced(AudioRenderer *r, Mixer *m, int mix);
 
@@ -372,6 +583,42 @@ static void level_note(AudioRenderer *r, Mixer *m, const float *lr, int frames) 
                (unsigned long long)atomic_load(&m->overruns), (unsigned long long)atomic_load(&m->missing_frames),
                (unsigned long long)atomic_load(&m->callback_frames), (unsigned long long)atomic_load(&m->callback_nonzero),
                queued * 1000.0 / r->param.sample_rate, (unsigned long long)atomic_load(&m->skipped_frames));
+        // the render's cost over the same window (audio_mixer_frame_done) against its budget of one frame
+        uint64_t p99 = 0, seen = 0, want = m->render_frames - m->render_frames / 100;
+        for (int b = 0; b <= RENDER_BINS && m->render_frames; b++) {
+            seen += m->render_hist[b];
+            if (seen >= want) { p99 = (uint64_t)(b + 1) * RENDER_BIN_NS; break; }
+        }
+        rt_log("audio: render %llu frames, max %.3f ms, p99 < %.2f ms, mean %.3f ms (budget %.2f ms); %llu began back to back, "
+               "latest %.1f ms past one frame; aux exchanges corrupted %llu; ring low %.1f ms; sink samples clipped %llu, non-finite %llu; FTZ/DAZ %s",
+               (unsigned long long)m->render_frames, m->render_max_ns / 1e6, p99 / 1e6,
+               m->render_frames ? m->render_sum_ns / 1e6 / (double)m->render_frames : 0.0,
+               m->frame * 1000.0 / r->param.sample_rate, (unsigned long long)m->win_bursts, m->lag_max_ns / 1e6, (unsigned long long)m->win_aux_bad,
+               m->queued_min < 0 ? -1.0 : m->queued_min * 1000.0 / r->param.sample_rate,
+               (unsigned long long)m->win_clipped, (unsigned long long)m->win_nonfinite,
+               (plat_fp_get() & (PLAT_FP_FTZ | PLAT_FP_DAZ)) == (PLAT_FP_FTZ | PLAT_FP_DAZ) ? "on" : "off");
+        memset(m->render_hist, 0, sizeof m->render_hist);
+        m->render_max_ns = m->render_sum_ns = m->render_frames = m->win_clipped = m->win_nonfinite = m->win_bursts = m->win_aux_bad = 0;
+        m->queued_min = -1;
+        m->lag_max_ns = 0;
+        // The game's own effects (type 2, aux): where the DSP and the game's CPU side stand in each ring. The DSP
+        // writes the send ring at its write cursor and the game reads it at its read cursor; the game writes the return
+        // ring at its write cursor and the DSP reads it at its read cursor (headers: CPU at +0, DSP at +0x40; read at
+        // +0, write at +4). "ahead" is how much return audio the game has written that the DSP has not read yet.
+        for (int e = 0; e < r->param.effect_count; e++) {
+            const AudrenEffectIn *x = &r->effects[e];
+            if (x->type != 2) continue;
+            AudrenAuxParam p;
+            memcpy(&p, x->specific, sizeof p);
+            if (!p.send_info || !p.return_info || !p.capacity) continue;
+            const uint32_t *sc = ipc_guest(p.send_info, 128), *rc = ipc_guest(p.return_info, 128);
+            uint32_t s_cpu_rd = sc[0], s_dsp_wr = sc[16 + 1], r_cpu_wr = rc[1], r_dsp_rd = rc[16 + 0];
+            rt_log("audio:   aux effect %d on mix %d%s: %u ch, ring %u samples (%.1f ms); send: DSP wrote to %u, game read to "
+                   "%u (%u waiting); return: game wrote to %u, DSP read to %u (%u ahead)", e, x->mix_id,
+                   x->enabled ? "" : " (disabled)", p.channels, p.capacity,
+                   p.channels ? p.capacity / (double)p.channels * 1000.0 / r->param.sample_rate : 0.0, s_dsp_wr, s_cpu_rd,
+                   (s_dsp_wr + p.capacity - s_cpu_rd) % p.capacity, r_cpu_wr, r_dsp_rd, (r_cpu_wr + p.capacity - r_dsp_rd) % p.capacity);
+        }
         voice_census(r, m);
         m->level_sum = m->level_peak = 0;
         m->level_count = m->level_frames = 0;
@@ -394,6 +641,11 @@ void audio_mixer_open(AudioRenderer *r) {
     m->voice_peak = calloc((size_t)r->param.voice_count, sizeof(float));
     m->voice_frames = calloc((size_t)r->param.voice_count, sizeof(uint32_t));
     if (!m->buf || !m->offset || !m->split || !m->dest || !m->voice_peak || !m->voice_frames) rt_fatal("audio mixer tables");
+    m->voice_named = calloc((size_t)r->param.voice_count / 32 + 1, sizeof(uint32_t));
+    m->dest_named = calloc((size_t)m->ndest / 32 + 1, sizeof(uint32_t));
+    m->effect_named = calloc((size_t)r->param.effect_count / 32 + 1, sizeof(uint32_t));
+    if (!m->voice_named || !m->dest_named || !m->effect_named) rt_fatal("audio mixer stage check tables");
+    m->queued_min = -1;
     m->effect = calloc((size_t)(r->param.effect_count ? r->param.effect_count : 1), sizeof *m->effect);
     m->effect_order = calloc((size_t)(r->param.effect_count ? r->param.effect_count : 1), sizeof *m->effect_order);
     if (!m->effect || !m->effect_order) rt_fatal("audio effect tables");
@@ -413,6 +665,7 @@ void audio_mixer_open(AudioRenderer *r) {
     }
     r->mixer = m;
     atomic_store(&m->playing, r->state == 0);
+    m->dump = dump_open(r->param.sample_rate);   // before the device: its callback may run as soon as it opens
     output_open(m, r->param.sample_rate);
 }
 
@@ -433,6 +686,10 @@ void audio_mixer_close(AudioRenderer *r) {
         SDL_DestroyAudioStream(m->stream);
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
+    dump_close(m->dump);   // the callback has finished: nothing writes the dump ring any more
+    free(m->voice_named);
+    free(m->dest_named);
+    free(m->effect_named);
     for (int i = 0; i < m->nsplit; i++) free(m->split[i].ids);
     for (int i = 0; i < r->param.effect_count; i++) {
         audio_reverb_free(m->effect[i].reverb);
@@ -698,6 +955,14 @@ static void mix_aux(AudioRenderer *r, int mix, const AudrenEffectIn *e) {
         for(int k=0;k<m->frame;k++)output[k]=at<=p.capacity?rd[(at+(unsigned)k)%p.capacity]/32768.f:0;
         if(c==p.channels-1) { if(w<=p.capacity)sh[1]=(wr+total)%p.capacity; if(at<=p.capacity)rh[0]=(read+total)%p.capacity; }
     }
+    if(e->enabled && total<p.capacity) {
+        // Audio health: the game's side (its read cursor, CPU header of the send ring) takes what each render sent
+        // before the next render, so right after this frame's write exactly this frame waits. More (or a full ring,
+        // which reads as 0) means two renders ran without the game in between: the DSP wrote over audio the game had
+        // not processed and read return audio from one ring lap ago. The game keeps its rings 4 frames long.
+        uint32_t waiting=(sh[1]+p.capacity-((uint32_t *)send)[0]%p.capacity)%p.capacity;
+        if(waiting!=total) { atomic_fetch_add_explicit(&health_aux_bad,1,memory_order_relaxed); m->win_aux_bad++; }
+    }
     if(!e->enabled) { sh[0]=sh[1]=sh[3]=0; rh[0]=rh[1]=rh[3]=0; }
 }
 
@@ -789,32 +1054,89 @@ static void mix_simple_effect(AudioRenderer *r,int mix,int id) {
         }
     } else {if(!s->dsp)rt_fatal("audio DSP effect state missing");audio_effect_process(s->dsp,in,out,m->frame);}
 }
+static void mix_effect_run(AudioRenderer *r, int mix, int id) {
+    Mixer *m=r->mixer; const AudrenEffectIn *e=&r->effects[id]; EffectState *s=&m->effect[id];
+    if(e->type==1 || e->type==3 || e->type==4 || e->type==6 || e->type==9){mix_simple_effect(r,mix,id);return;}
+    if(e->type==2) { mix_aux(r,mix,e); return; }
+    if(e->type==8) { mix_capture(r,mix,e);return; }
+    if(e->type==7) { mix_limiter(r,mix,id); return; }
+    if(e->type!=5) {
+        if(e->enabled && e->type<32 && !(m->effect_reported&(1u<<e->type))) { m->effect_reported|=1u<<e->type; rt_log("audio: effect type %u not implemented",e->type); }
+        return;
+    }
+    Reverb3dParam *p=&s->param; float *input[6]={0},*output[6]={0};
+    if(p->channels!=1 && p->channels!=2 && p->channels!=4 && p->channels!=6) { if(e->enabled)rt_fatal("audio reverb channel count"); return; }
+    for(int c=0;c<p->channels;c++) {
+        int idx=c; /* REV11+ channel resources use L,R,C,LFE,BL,BR; the reference DSP uses legacy order. */
+        if(p->channels==6 && (r->revision>>24)>='0'+11) { static const int map[6]={0,1,4,5,2,3}; idx=map[c]; }
+        if(p->input[idx]>=r->mixes[mix].buffer_count || p->output[idx]>=r->mixes[mix].buffer_count)rt_fatal("audio reverb buffer index");
+        input[c]=mixbuf(m,m->offset[mix]+p->input[idx]); output[c]=mixbuf(m,m->offset[mix]+p->output[idx]);
+    }
+    if(!e->enabled) { for(int c=0;c<p->channels;c++)if(input[c]!=output[c])memmove(output[c],input[c],m->frame*sizeof(float)); return; }
+    if(!s->reverb)s->reverb=audio_reverb_create(p); else if(s->pending)audio_reverb_update(s->reverb,p);
+    s->pending=0; audio_reverb_process(s->reverb,input,output,m->frame);
+}
+
+// Stage checks: the first time an effect turns a finite mix non-finite, or takes it past BLOWUP_PEAK from well
+// below, one line names the effect with the parameters it ran with (and the same for a mix whose input already arrives
+// so, and for voices and splitter destinations in audio_mixer_render). The state that feeds back (delay lines, filter
+// memories) keeps such a value for good, which is how a sound that never goes away until the game restarts starts.
+static void report_effect(AudioRenderer *r, int mix, int id, float in_peak, float out_peak, int bad) {
+    Mixer *m = r->mixer;
+    const AudrenEffectIn *e = &r->effects[id];
+    const EffectState *s = &m->effect[id];
+    char p[320];
+    p[0] = 0;
+    switch (e->type) {
+    case 3: { AudrenDelayParam q; memcpy(&q, e->specific, sizeof q);
+        snprintf(p, sizeof p, "%u ch, delay %u of %u ms, feedback %d, in %d, out %d, dry %d, spread %d, lowpass %d (Q14), status %u",
+                 q.channels, q.delay, q.delay_max, (int)q.feedback, (int)q.in_gain, (int)q.out_gain, (int)q.dry_gain,
+                 (int)q.spread, (int)q.lowpass, q.status); break; }
+    case 4: { AudrenReverbParam q; memcpy(&q, e->specific, sizeof q);
+        snprintf(p, sizeof p, "%u ch, early %d/%d, late %d/%d, pre-delay %d, decay %d, hf decay %d, coloration %d, reverb %d, "
+                 "out %d, dry %d (Q14), status %u", q.channels, q.early_mode, q.early_gain, q.late_mode, q.late_gain,
+                 q.pre_delay, q.decay, q.hf_decay, q.coloration, q.reverb_gain, q.out_gain, q.dry_gain, q.status); break; }
+    case 5: { const Reverb3dParam *q = &s->param;
+        snprintf(p, sizeof p, "%u ch, %u Hz, room hf %g, hf ref %g, decay %g s, hf ratio %g, room %g, reflections %g, reverb %g, "
+                 "diffusion %g, reflection delay %g, reverb delay %g, density %g, dry %g, status %u", q->channels, q->sample_rate,
+                 q->room_hf, q->hf_reference, q->decay_time, q->hf_decay_ratio, q->room_gain, q->reflections_gain,
+                 q->reverb_gain, q->diffusion, q->reflection_delay, q->reverb_delay, q->density, q->dry_gain, q->status); break; }
+    case 6:
+        snprintf(p, sizeof p, "%u ch, b %g %g %g, a %g %g, memory %g %g", s->biquad_channels, s->numerator[0],
+                 s->numerator[1], s->numerator[2], s->denominator[0], s->denominator[1], s->biquad_z[0][0], s->biquad_z[0][1]);
+        break;
+    case 7: { AudrenLimiterParam q; memcpy(&q, e->specific, sizeof q);
+        snprintf(p, sizeof p, "%u ch, attack %g, release %g, threshold %g, in %g, out %g, delay %d..%d, status %u", q.channels,
+                 q.attack, q.release, q.threshold, q.input_gain, q.output_gain, q.delay_min, q.delay_max, q.status); break; }
+    case 9: { AudrenCompressorParam q; memcpy(&q, e->specific, sizeof q);
+        snprintf(p, sizeof p, "%u ch, threshold %g dB, ratio %g, in %g, attack %g, release %g, out %g dB, makeup %u, status %u",
+                 q.channels, q.threshold, q.ratio, q.input_gain, q.attack, q.release, q.output_gain, q.makeup, q.status); break; }
+    default: break;
+    }
+    rt_log("audio: effect %d (type %u%s, order %d) on mix %d %s at frame %llu: peak %.4g before, %.4g after; %s", id, e->type,
+           e->enabled ? "" : ", disabled", e->order, mix, bad ? "turned the mix non-finite" : "ran away",
+           (unsigned long long)r->elapsed_frames, in_peak, out_peak, p);
+}
+
 static void mix_effects(AudioRenderer *r, int mix) {
     Mixer *m=r->mixer; int count=0;
     for(int i=0;i<r->param.effect_count;i++) if(r->effects[i].type && r->effects[i].mix_id==mix) {
         int j=count++; while(j>0 && r->effects[m->effect_order[j-1]].order>r->effects[i].order) { m->effect_order[j]=m->effect_order[j-1]; j--; } m->effect_order[j]=i;
     }
+    if (!count) return;
+    float peak = 0;
+    int bad = 0;
+    for (int c = 0; c < r->mixes[mix].buffer_count; c++) bad |= scan_bad(mixbuf(m, m->offset[mix] + c), m->frame, &peak);
     for(int n=0;n<count;n++) {
-        int id=m->effect_order[n]; const AudrenEffectIn *e=&r->effects[id]; EffectState *s=&m->effect[id];
-        if(e->type==1 || e->type==3 || e->type==4 || e->type==6 || e->type==9){mix_simple_effect(r,mix,id);continue;}
-        if(e->type==2) { mix_aux(r,mix,e); continue; }
-        if(e->type==8) { mix_capture(r,mix,e);continue; }
-        if(e->type==7) { mix_limiter(r,mix,id); continue; }
-        if(e->type!=5) {
-            if(e->enabled && e->type<32 && !(m->effect_reported&(1u<<e->type))) { m->effect_reported|=1u<<e->type; rt_log("audio: effect type %u not implemented",e->type); }
-            continue;
-        }
-        Reverb3dParam *p=&s->param; float *input[6]={0},*output[6]={0};
-        if(p->channels!=1 && p->channels!=2 && p->channels!=4 && p->channels!=6) { if(e->enabled)rt_fatal("audio reverb channel count"); continue; }
-        for(int c=0;c<p->channels;c++) {
-            int idx=c; /* REV11+ channel resources use L,R,C,LFE,BL,BR; the reference DSP uses legacy order. */
-            if(p->channels==6 && (r->revision>>24)>='0'+11) { static const int map[6]={0,1,4,5,2,3}; idx=map[c]; }
-            if(p->input[idx]>=r->mixes[mix].buffer_count || p->output[idx]>=r->mixes[mix].buffer_count)rt_fatal("audio reverb buffer index");
-            input[c]=mixbuf(m,m->offset[mix]+p->input[idx]); output[c]=mixbuf(m,m->offset[mix]+p->output[idx]);
-        }
-        if(!e->enabled) { for(int c=0;c<p->channels;c++)if(input[c]!=output[c])memmove(output[c],input[c],m->frame*sizeof(float)); continue; }
-        if(!s->reverb)s->reverb=audio_reverb_create(p); else if(s->pending)audio_reverb_update(s->reverb,p);
-        s->pending=0; audio_reverb_process(s->reverb,input,output,m->frame);
+        int id=m->effect_order[n];
+        mix_effect_run(r,mix,id);
+        float after = 0;
+        int now_bad = 0;
+        for (int c = 0; c < r->mixes[mix].buffer_count; c++) now_bad |= scan_bad(mixbuf(m, m->offset[mix] + c), m->frame, &after);
+        if (!bad && (now_bad || (after > BLOWUP_PEAK && after > 8 * peak)) && named_once(m->effect_named, id))
+            report_effect(r, mix, id, peak, after, now_bad);
+        bad |= now_bad;
+        peak = after;
     }
 }
 
@@ -826,7 +1148,7 @@ static void mix_effects_traced(AudioRenderer *r, Mixer *m, int mix) {
     if (trace) { float p = mix_peak(r, m, mix); if (p > m->mix_peak_out[mix]) m->mix_peak_out[mix] = p; }
 }
 
-static const float *splitter_filter(SplitDest *d,const float *input,float *output,int frames){
+static const float *splitter_filter(Mixer *m,SplitDest *d,const float *input,float *output,int frames){
     if(!d->biquads[0].enable&&!d->biquads[1].enable)return input;
     memcpy(output,input,(size_t)frames*sizeof *output);
     for(unsigned f=0;f<2;f++)if(d->biquads[f].enable){
@@ -837,6 +1159,17 @@ static const float *splitter_filter(SplitDest *d,const float *input,float *outpu
             z[1]=b->numerator[2]*x+b->denominator[1]*y;output[k]=y;
         }
     }
+    float in_peak = 0, out_peak = 0;   // stage check (report_effect says why)
+    int bad = scan_bad(output, frames, &out_peak);
+    if ((bad || out_peak > BLOWUP_PEAK) && !scan_bad(input, frames, &in_peak) && out_peak > 8 * in_peak &&
+        named_once(m->dest_named, (int)(d - m->dest)))
+        rt_log("audio: splitter destination %d (to mix %d) %s: peak %.4g in, %.4g out; filter 0 %s b %g %g %g a %g %g "
+               "memory %g %g, filter 1 %s b %g %g %g a %g %g memory %g %g", (int)(d - m->dest), d->dest,
+               bad ? "filters went non-finite" : "filters ran away", in_peak, out_peak, d->biquads[0].enable ? "on" : "off",
+               d->biquads[0].numerator[0], d->biquads[0].numerator[1], d->biquads[0].numerator[2], d->biquads[0].denominator[0],
+               d->biquads[0].denominator[1], d->state[0][0], d->state[0][1], d->biquads[1].enable ? "on" : "off",
+               d->biquads[1].numerator[0], d->biquads[1].numerator[1], d->biquads[1].numerator[2], d->biquads[1].denominator[0],
+               d->biquads[1].denominator[1], d->state[1][0], d->state[1][1]);
     return output;
 }
 typedef struct {
@@ -868,6 +1201,13 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
     (void)seconds;
     Mixer *m = r->mixer; if (!m) return;
     const int frames = m->frame, mc = r->param.submix_count + 1;
+    if (m->device_ok) {   // how much the device still had queued when this frame was rendered (audio health)
+        int64_t q = (int64_t)(atomic_load(&m->wr) - atomic_load_explicit(&m->rd, memory_order_acquire));
+        if (m->queued_min < 0 || q < m->queued_min) m->queued_min = q;
+        int64_t cur = atomic_load_explicit(&health_queued_min, memory_order_relaxed);
+        while ((cur < 0 || q < cur) &&
+               !atomic_compare_exchange_weak_explicit(&health_queued_min, &cur, q, memory_order_relaxed, memory_order_relaxed)) {}
+    }
     memset(m->buf, 0, (size_t)m->nbuf * (size_t)frames * sizeof(float));
     int at = 0;
     for (int i = 0; i < mc; i++) { m->offset[i] = at; if (r->mixes[i].in_use) at += r->mixes[i].buffer_count; }
@@ -903,12 +1243,29 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
                 }
             }
         }
+        {   // stage check (report_effect says why): the voice after its decoder and filters
+            float peak = 0;
+            int bad = 0;
+            for (int c = 0; c < cc; c++) bad |= scan_bad(vs[c], frames, &peak);
+            if ((bad || peak > BLOWUP_PEAK) && named_once(m->voice_named, i)) {
+                const AudrenBiquad *bq = v->in.biquads;   // REV8 (this game) sends Q14 filters
+                rt_log("audio: voice %d (format %u, %u Hz x%u, pitch %g, volume %g) %s at frame %llu: peak %.4g; filter 0 %s "
+                       "%s b %d %d %d a %d %d memory %g %g, filter 1 %s b %d %d %d a %d %d memory %g %g; buffer %u offset %llu",
+                       i, v->in.sample_format, v->in.sample_rate, v->in.channel_count, v->in.pitch, v->in.volume,
+                       bad ? "went non-finite" : "ran away", (unsigned long long)r->elapsed_frames, peak,
+                       bq[0].enable ? "on" : "off", v->use_float_biquads ? "(float)" : "(Q14)", bq[0].numerator[0],
+                       bq[0].numerator[1], bq[0].numerator[2], bq[0].denominator[0], bq[0].denominator[1],
+                       v->biquad_state[0][0][0], v->biquad_state[0][0][1], bq[1].enable ? "on" : "off", bq[1].numerator[0],
+                       bq[1].numerator[1], bq[1].numerator[2], bq[1].denominator[0], bq[1].denominator[1],
+                       v->biquad_state[1][0][0], v->biquad_state[1][0][1], v->index, (unsigned long long)v->offset);
+            }
+        }
         if (v->in.splitter_id != SPLITTER_UNUSED && v->in.splitter_id < (uint32_t)m->nsplit) {
             const SplitInfo *s = &m->split[v->in.splitter_id];
             for (int c = 0; c < cc; c++) for (int k = c; k < s->ndest; k += cc) {
                 SplitDest *d = &m->dest[s->ids[k]];
                 if (!d->used || !mix_valid(r, d->dest)) continue;
-                const float *source=splitter_filter(d,vs[c],filtered,frames);
+                const float *source=splitter_filter(m,d,vs[c],filtered,frames);
                 for (int b = 0; b < r->mixes[d->dest].buffer_count && b < 24; b++) accumulate(m, m->offset[d->dest] + b, source, d->vol[b] * v->in.volume, frames);
             }
         } else if (mix_valid(r, v->in.mix_id)) {
@@ -933,7 +1290,7 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
             for (int c = 0; c < x->buffer_count && c < 24; c++) for (int k = c; k < s->ndest; k += x->buffer_count) {
                 SplitDest *d = &m->dest[s->ids[k]];
                 if (!d->used || !mix_valid(r, d->dest)) continue;
-                const float *source=splitter_filter(d,mixbuf(m,src+c),filtered,frames);
+                const float *source=splitter_filter(m,d,mixbuf(m,src+c),filtered,frames);
                 for (int b = 0; b < r->mixes[d->dest].buffer_count && b < 24; b++) accumulate(m, m->offset[d->dest] + b, source, d->vol[b] * x->volume, frames);
             }
         } else if (mix_valid(r, x->dest_mix_id)) {
@@ -954,19 +1311,29 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
     if (sink && sink->input_count >= 1 && sink->input_count <= 6) {
         const float gain = host_volume() * atomic_load(&device_volume) * (r->mixes[0].in_use ? r->mixes[0].volume : 1.0f);
         const float *ch[6] = {0};
+        uint64_t clipped = 0, nonfinite = 0;   // before the clamp; a NaN passes it unchanged
         for (uint32_t c = 0; c < sink->input_count; c++) if (sink->inputs[c] >= 0 && sink->inputs[c] < m->nbuf) ch[c] = mixbuf(m, sink->inputs[c]);
         for (int k = 0; k < frames; k++) {
             float l, rr;
-            if (sink->input_count >= 6) {   /* FL FR C LFE RL RR -> stereo */
-                float ff = sink->downmix_enabled ? sink->downmix[0] : 1.0f, cf = sink->downmix_enabled ? sink->downmix[1] : 0.7071f, sf = sink->downmix_enabled ? sink->downmix[2] : 0.7071f;
-                float C = ch[2] ? ch[2][k] : 0;
-                l = ff * (ch[0] ? ch[0][k] : 0) + cf * C + sf * (ch[4] ? ch[4][k] : 0);
-                rr = ff * (ch[1] ? ch[1][k] : 0) + cf * C + sf * (ch[5] ? ch[5][k] : 0);
+            if (sink->input_count >= 6) {
+                // FL FR C LFE BL BR -> stereo with the coefficients front, center, LFE, back: the game's when it
+                // enables them, else the DSP's defaults (Ryujinx.Audio DownMixSurroundToStereoCommand and
+                // Constants.DefaultSurroundToStereoCoefficients). Index 2 is the LFE's, index 3 the back channels'.
+                static const float def[4] = {1.0f, 0.707f, 0.251f, 0.707f};
+                const float *dm = sink->downmix_enabled ? sink->downmix : def;
+                float C = ch[2] ? ch[2][k] : 0, lfe = ch[3] ? ch[3][k] : 0;
+                l = dm[0] * (ch[0] ? ch[0][k] : 0) + dm[1] * C + dm[2] * lfe + dm[3] * (ch[4] ? ch[4][k] : 0);
+                rr = dm[0] * (ch[1] ? ch[1][k] : 0) + dm[1] * C + dm[2] * lfe + dm[3] * (ch[5] ? ch[5][k] : 0);
             } else if (sink->input_count >= 2) { l = ch[0] ? ch[0][k] : 0; rr = ch[1] ? ch[1][k] : 0; }
             else l = rr = ch[0] ? ch[0][k] : 0;
             l *= gain; rr *= gain;
+            float al = fabsf(l), ar = fabsf(rr);
+            if (!(al <= 1.0f)) { if (al < INFINITY) clipped++; else nonfinite++; }
+            if (!(ar <= 1.0f)) { if (ar < INFINITY) clipped++; else nonfinite++; }
             lr[2 * k] = l > 1 ? 1 : l < -1 ? -1 : l; lr[2 * k + 1] = rr > 1 ? 1 : rr < -1 ? -1 : rr;
         }
+        if (clipped) { atomic_fetch_add_explicit(&health_clipped, clipped, memory_order_relaxed); m->win_clipped += clipped; }
+        if (nonfinite) { atomic_fetch_add_explicit(&health_nonfinite, nonfinite, memory_order_relaxed); m->win_nonfinite += nonfinite; }
     } else if (!sink && !circular) report_once(m, 5, "no device sink in use", r->param.sink_count);
     level_note(r, m, lr, frames);
     output_push(m, lr, frames);

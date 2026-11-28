@@ -15,7 +15,8 @@
 #                                    frame, sombra dos pools, write-watch; custa pouco, mas o log cresce
 #   ./aoc-logs.sh desempenho [K]     o registro de desempenho da K-ésima sessão mais nova (logs/desempenho/, uma linha
 #                                    por segundo): fps, engasgadas e a causa de cada uma, consumo, o que houve em volta
-#                                    de cada "Marcar este momento" do menu rápido (ferramentas/perf_view.py)
+#                                    de cada "Marcar este momento" do menu rápido (ferramentas/perf_view.py); a seção
+#                                    Áudio (0.1.6+ da sessão 22): render, underruns, frames colados, aux corrompido
 #   ./aoc-logs.sh diag [K]           relatórios do gravador de estado (travada, tela preta ou escura) da K-ésima
 #                                    sessão, lidos por ferramentas/diag_view.py (tools/diag_view.py no repositório)
 #   ./aoc-logs.sh pacote             logs/pacote-<data>.tar.gz com as sessões, o aoc.ini, o estado da máquina e as

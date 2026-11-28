@@ -1477,3 +1477,67 @@ pasta dos NSPs.
   com `--keys "{input:keys}"` literal. 28 testes de `tests/test_tools.py` passam (7 novos de `DumpPathsTest`, 2 de
   inventário). Launcher compilado no MSYS2.
 - O repositório ainda tem a própria `Game Files\` (~13 GB, a mesma cópia do hub); não foi apagada.
+## Sessão 22 — 2026-11-28 (notebook): som corrompido no Deck depois de um tempo de jogo — ritmo do render de áudio
+
+Relato do dono: no Deck, no meio de uma batalha, o som fica distorcido/estourado com chiado constante, em tudo
+(música, vozes, efeitos), no alto-falante e no fone Bluetooth, e só some fechando o jogo.
+
+**Ambiente refeito.** O repositório antigo do notebook, `C:\aoc-win` e o `~/aoc-build` do archlinux tinham sumido. A
+cópia de trabalho virou `C:\Users\gabri\Downloads\EXCUUUUSE-ME-PRINCESS--main\EXCUUUUSE-ME-PRINCESS--main` (zip idêntico
+ao `5a37c16`; `git init` a partir do espelho `RecompHub\Backup-dos-git\switch\Azzulin__EXCUUUUSE-ME-PRINCESS-\codigo.git`,
+remoto `origin` no GitHub). Build inteiro do zero com `tools/make_build.py --deck --windows --with-romfs
+--wsl-distro archlinux --win-work C:/aoc-win` rodado pelo Python do MSYS2 UCRT64 (o do Windows não tem `cryptography`);
+hactool e tradutor tirados do pacote `v0.1.6` guardado no RecompHub (`prebuilt/`).
+
+**Logs do Deck (sem traço de áudio, sessões de 26/11 e 27/11, ~34 min cada).** Pico por segundo no CSV em 1,00 em 103 e
+88 s; período da SDL no Deck **1024 quadros** (alvo da fila 42,7 ms); limite de nice do processo **0** (o −5 pedido para
+a thread de áudio não é aplicado; hard −8 em `limits.d`, rtkit ativo); PipeWire 1.6.8, quantum 512. O jogo só abre
+`audren:u` (nunca `IAudioOut`): hipótese dos dois caminhos de saída descartada.
+
+**Sessão do dono com `trace = audio,perf` (binário da sessão 18, alto-falante).** Em 7,5 min a fila caiu de 46 para 3 ms
+em ~3 min e os underruns foram de 6 para 90 (a cada underrun o `ring_pull` ainda toca zeros até juntar 1024 quadros,
+que nem entram no contador de perdidos). O censo mostrou que **os 16 efeitos do jogo são todos do tipo 2 (aux)**: o DSP
+do jogo roda na CPU dele (mixes 3, 5, 6, 7, 8, 9, 11), por anéis de envio e retorno de **4 frames (20 ms)**.
+
+**Causa.** `render_thread` (`audren.c`) rendia quando o anel estava abaixo do alvo, limitado por um horário do relógio
+do host (`next`) que só andava a cada render. Com o dispositivo um pouco mais rápido que o host, o render nunca
+alcançava o consumo: o anel secava (o caso medido no Deck). Com ele mais lento, ou só esperando o dispositivo, o `next`
+ficava para trás e cada pedido de 1024 quadros gerava 4–5 frames colados. O jogo mantém o retorno do aux 3 frames à
+frente e o envio com 1 frame esperando; um lote de mais de 3 frames faz o DSP escrever por cima do envio não lido e ler
+retorno de uma volta atrás, e os cursores saem de fase.
+
+**Correção.** `audio_mixer_steady_ns` (`audio_mixer.c`): o intervalo até o próximo frame é 1 frame × (1 + ¼ da distância
+relativa do anel ao alvo), entre 0,75 e 1,5 frame, contado do início do render anterior. Segue o dispositivo nos dois
+sentidos, nunca rende dois frames colados e acorda o jogo uma vez por frame, como o DSP. O ritmo antigo ficou em
+`AOC_AUDIO_PACE=legacy` só para comparar. Também corrigido o downmix 5.1 → estéreo do sink: os coeficientes do DSP
+são frente, centro, **LFE**, trás (padrão 1 / 0,707 / 0,251 / 0,707, Ryujinx.Audio `DownMixSurroundToStereoCommand`);
+o nosso usava o do LFE nos canais de trás e jogava o LFE fora.
+
+**Medição nova, sempre ligada:** colunas `aud_render_ms`, `aud_queue_ms`, `aud_underruns`, `aud_missing`,
+`aud_clipped`, `aud_nonfinite`, `aud_bursts`, `aud_lag_ms` e `aud_aux_bad` no CSV de desempenho (seção "Áudio" do
+`tools/perf_view.py`); checagem por estágio que nomeia no log a primeira voz, destino de splitter ou efeito que vire
+NaN/Inf ou dispare (> +24 dBFS a partir de um nível são); com `AOC_TRACE=audio`, uma linha `audio: render` a cada 5 s
+(máximo, p99, média, frames colados, anel mínimo) e a fase de cada anel aux no censo. `AOC_AUDIO_DUMP=<wav>` grava o
+que o dispositivo recebe (thread própria; `tools/audio_dump.py` analisa); `AOC_AUDIO_FTZ=1` liga FTZ/DAZ na thread de
+render (não precisou: o render custa 0,1–0,6 ms por frame); `audren: render thread priority` diz a prioridade obtida.
+`tools/deck/route_battle_menus.py` gera a rota de batalha com pausa e mapa a cada 40 s.
+
+**Medido no notebook** (RTX 3050, perfil novo, rota de batalha com menus; SDL com `SDL_AUDIO_DRIVER=directsound
+SDL_AUDIO_DEVICE_SAMPLE_FRAMES=1024` para ter o período de 1024 do Deck — o WASAPI fica em 480 e não reproduz):
+
+| | ritmo antigo | ritmo novo |
+|---|---|---|
+| 10 min: frames colados | 51 023 | 0 |
+| 10 min: maior atraso além de 1 frame | 36,0 ms | 3,6 ms |
+| 10 min: fase dos aux correta no censo | 102 de 119 | 119 de 119 |
+| 5 min: trocas aux corrompidas (`aud_aux_bad`) | 104 897 | 106 (só em segundos com frame de 43–80 ms: o jogo atrasou) |
+| underruns | 0 | 0 |
+
+Corrida de aceitação, 30 min com o ritmo novo e 41 idas à pausa e ao mapa: 0 underruns, 0 frames colados, 0 amostras
+não finitas, nenhum estágio disparado, fase dos aux correta em 371 de 371 amostras, render com pior frame 4,5 ms e
+mediana dos piores por segundo 0,6 ms do começo ao fim. O WAV (`tools/audio_dump.py`) não separa os dois ritmos
+(ler o retorno uma volta atrás dá áudio válido, de 20 ms antes): o contador `aud_aux_bad` é a medida.
+`--selftest`, `--probe-cfg` e `--probe-fs` passam no binário do Deck (WSL); 28 testes de `tests/test_tools.py` passam.
+
+**Falta:** mandar o binário ao Deck (estava fora do ar no fim da sessão) e o dono jogar 60 min com menus; o log deve
+mostrar `aud_underruns`, `aud_bursts` e `aud_aux_bad` perto de zero.

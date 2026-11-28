@@ -1,7 +1,7 @@
 # Handover — estado do projeto para o próximo agente
 
 Leia isto primeiro, depois `AGENTS.md` (regras) e `docs/plano.md` (fases). O plano de ação imediato e um prompt pronto
-para uma sessão nova estão em `docs/proxima-sessao.md`. Atualizado em 2026-11-20 (sessão 19, no
+para uma sessão nova estão em `docs/proxima-sessao.md`. Atualizado em 2026-11-28 (sessão 22, no
 notebook, build nativo do Windows na RTX 3050). Tudo aqui foi medido no dump do próprio dono do projeto; nada é
 estimativa salvo onde está dito.
 
@@ -63,7 +63,7 @@ Há duas máquinas Windows. **Desde 2026-11-04 o trabalho é no notebook** (deci
 
 | O quê | Notebook (atual) | PC principal (sessão 1) |
 |---|---|---|
-| Repositório | `C:\Users\gabri\Downloads\Age of Calamity\Age of Calamity` | `D:\Decomp\Age of Calamity` |
+| Repositório | `C:\Users\gabri\Downloads\EXCUUUUSE-ME-PRINCESS--main\EXCUUUUSE-ME-PRINCESS--main` desde a sessão 22 (a pasta antiga `...\Age of Calamity\Age of Calamity` sumiu; esta tem git a partir do espelho do RecompHub) | `D:\Decomp\Age of Calamity` |
 | CPU / RAM | i5-11400H 6c/12t, 15,7 GB (WSL limitado a 11 GB + 12 GB swap por `%USERPROFILE%\.wslconfig`) | i7-12700 |
 | GPU | RTX 3050 Laptop + Intel UHD (no WSL só Dozen, Vulkan 1.2) | — |
 | WSL | **Arch Linux** (`archlinux`, root, sem sudo); `~/aoc-build` com tudo gerado | Ubuntu quebrado (`ext4.vhdx` sumiu) |
@@ -120,6 +120,25 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
 ## 6. Próximos passos (em ordem)
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
+
+- **Sessão 22 (2026-11-28): som corrompido no Deck depois de um tempo de jogo — CORRIGIDO e medido no notebook,
+  falta o Deck.** Causa: o ritmo do render de áudio (`audren.c` `render_thread`) se perdia com o relógio do
+  dispositivo. Mais rápido que o host, o anel secava (medido no Deck: fila de 46 → 3 ms em 3 min, underruns 6 → 90). Mais
+  lento, saíam 4–5 frames colados a cada pedido de 1024 quadros, e **todos os 16 efeitos do jogo são aux** (DSP do jogo
+  na CPU, anéis de só 4 frames): o DSP lia retorno de uma volta atrás e os cursores saíam de fase. Agora
+  `audio_mixer_steady_ns` espaça os frames pelo nível do anel (0,75–1,5 frame, nunca colados); o antigo fica em
+  `AOC_AUDIO_PACE=legacy`. No notebook com período de 1024: frames colados 51 023 → 0 em 10 min, trocas aux corrompidas
+  104 897 → 106 em 5 min; 30 min de batalha com 41 idas ao menu sem underrun. Também corrigido o downmix 5.1 → estéreo
+  (LFE). Medição sempre ligada: colunas `aud_*` no CSV, seção "Áudio" do `perf_view.py`; `AOC_AUDIO_DUMP=<wav>` +
+  `tools/audio_dump.py`; rota `tools/deck/route_battle_menus.py`. Detalhes no `historico.md`, números no `aoc.md`.
+  **Próximo:** mandar o binário (`dist/aoc-deck`, `deploy.sh --no-build`; o atual guardado antes em
+  `bak-antes-audio/` na pasta do jogo) — o Deck estava fora do ar no fim da sessão — e o dono jogar 60 min com menus;
+  conferir `./aoc-logs.sh desempenho 1` (seção Áudio: underruns, colados e aux perto de zero) e fps/W contra a sessão
+  de referência de 28/11 (453 s, 30 fps, APU 4,5 W, pior frame por segundo 34,8 ms de mediana). O `aoc.ini` do Deck
+  está com `trace = audio,perf` (cópia do original em `aoc.ini.antes-trace-audio`); tirar depois da confirmação.
+  Pendências do áudio que não causam o defeito: a thread de render não ganha nice −5 no Deck (limite 0; dá para subir o
+  limite soft até o hard −8 com `setrlimit` ou pedir ao rtkit); depop e rampas de volume do DSP não existem no mixer;
+  o reverb 3D surround soma as reflexões iniciais duas vezes (o jogo não usa reverb nativo, então não pesa hoje).
 
 - **Sessão 20 (2026-11-24): levantamento das issues abertas; as resolvidas foram respondidas e fechadas.**
   Respondidas e fechadas em nome do dono: **#2** (o distrobox **funcionou num Steam Machine**, relato de um usuário em
@@ -445,6 +464,12 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
   arquivo e rodar com `wsl -d archlinux -- bash /mnt/c/...` pelo PowerShell. Caminhos `/tmp/...` passados pelo Git
   Bash viram `C:/.../Temp` (usar `MSYS_NO_PATHCONV=1`).
 - **Escapes em heredoc**: `\b` num literal Python dentro de heredoc vira backspace; conferir com `grep -P '\x08'`.
+- **Áudio do Deck no notebook**: o WASAPI ignora `SDL_AUDIO_DEVICE_SAMPLE_FRAMES` (período 480); com
+  `SDL_AUDIO_DRIVER=directsound` o período pedido vale (1024, como no Deck). Sem isso o defeito de ritmo da sessão 22
+  não aparece no PC.
+- **Python no Windows**: o do sistema não tem `cryptography`; rodar `tools/make_build.py` e `tools/build.py` pelo
+  Python do MSYS2 UCRT64, com `PYTHONIOENCODING=utf-8` (o `build.py` imprime setas Unicode).
+- **O Deck não tem numpy**: `tools/audio_dump.py` roda no PC (traga o WAV para a pasta temporária).
 
 - **hactool e BKTR**: para a seção BKTR do update, `--romfs=` é ignorado; só `--section1=` grava (o nível RomFS
   final). E o hactool só abre NCAs soltos, não dentro do NSP.

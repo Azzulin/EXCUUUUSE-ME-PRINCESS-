@@ -118,6 +118,9 @@ classificadas.
 - [x] Rastros no modo import: não existem (eram bandeiras ao vento no detector) — sessão 8.
 - [x] Cache de shaders estável entre corridas (hash do programa sem a contabilidade do KTGL) — sessão 8, medido no
       notebook e no Deck (entrada da batalha 6,55 → 1,77 s).
+- [ ] Som limpo em sessão longa no Deck: ritmo do render de áudio pelo nível do anel (sem frames colados, segue o
+      relógio do PipeWire) — sessão 22, medido no notebook com o período de 1024 do Deck (frames colados 51 023 → 0,
+      trocas aux corrompidas 104 897 → 106, 30 min sem underrun); falta o dono jogar 60 min no Deck e confirmar.
 
 **Portão F (Deck):** 30 fps estáveis na primeira batalha em 1280×800 (render scale a definir) com ≤ 15 W; sem stutter
 de shader após a instalação; 1 h de sessão sem crash.

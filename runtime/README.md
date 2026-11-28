@@ -33,6 +33,11 @@ Mudanças nossas para o AoC (todas com comentário no código):
   despacha arquivos e diretórios desses mounts para ele. `--probe-fs` monta e lê os que existirem.
 - `hostfn.c`/`host.h`: seções ELF `aoc_ovr`/`aoc_obs`; `nvn_api_obj.c`: `movie_tick` no present.
 - `nvn_api_cmd.c`, `vk_exec.c`, `vk_exec_xfer.c`: `nvnCommandBufferSetCopyImageStride` (passo de camada das cópias).
+- `audren.c`, `audio_mixer.c` (sessão 22): ritmo do render pelo nível do anel (`audio_mixer_steady_ns`: um frame por
+  vez, sem frames colados, seguindo o relógio do dispositivo para mais ou para menos; o antigo em
+  `AOC_AUDIO_PACE=legacy`), downmix 5.1 → estéreo com os coeficientes do DSP (LFE no índice 2), saúde do áudio sempre
+  ligada (`audio_health_take`, colunas `aud_*` do CSV), checagem de estágios (voz, splitter, efeito que vira NaN ou
+  dispara), `AOC_AUDIO_DUMP=<wav>` e `AOC_AUDIO_FTZ`.
 - `ui/menu.cpp`, `input.c`, `input_map.c`, `ui_text.*`: menu rápido (L3+R3 segurado); `ov_system.c`: troca de modo
   portátil/TV ao vivo e o gancho de teste `AOC_TEST_OPMODE`; `cfg.c`: 30 fps padrão, perfil do Deck em modo portátil;
   `main.c`: `profile/` ao lado do executável numa pasta portátil.

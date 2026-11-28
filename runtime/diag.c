@@ -276,7 +276,8 @@ static void perf_open(void) {
                     "worst_pace,avg_ms,xlate_ms,pipe_ms,tex_ms,replay_ms,fence_ms,pace_ms,draws,skip_pipe,skip_shader,"
                     "xlated,pipes,tex_up,tex_reup,luma,lit,audio,read_kib,movies,main,cores,hits,apu_w,bat_w,bat_pct,"
                     "cpu_c,gpu_c,fan,gpu_busy,cpu_mhz,gpu_mhz,game_cores,mark,"
-                    "main_run,main_core,main_host,main_sleep,main_wait,cpu_max_mhz,main_core_max,main_oversleep_max,main_sleeps\n");
+                    "main_run,main_core,main_host,main_sleep,main_wait,cpu_max_mhz,main_core_max,main_oversleep_max,main_sleeps,"
+                    "aud_render_ms,aud_queue_ms,aud_underruns,aud_missing,aud_clipped,aud_nonfinite,aud_bursts,aud_lag_ms,aud_aux_bad\n");
     perf_state = 1;
     rt_log("diag: performance log %s (one row a second)", path);
 }
@@ -297,6 +298,8 @@ static void perf_row(const Sample *s) {
     uint64_t keys, xl;
     gfx_shader_counts(&keys, &xl);
     uint64_t pipes = perf_total(PERF_CNT_PIPE_BUILT), up = perf_total(PERF_CNT_TEX_UP), reup = perf_total(PERF_CNT_TEX_REUP);
+    AudioHealth ah;   // the audio render this second (audio_mixer.c): worst frame, lowest ring level, device and sink counts
+    audio_health_take(&ah, 48000);
     if (perf_state != 1) {
         p_xl = xl, p_pipes = pipes, p_up = up, p_reup = reup;
         memcpy(p_split, split, sizeof p_split);
@@ -311,7 +314,8 @@ static void perf_row(const Sample *s) {
 #define A(k) (ps.wait_ns[k] * ms / f)
     int64_t g = frame_step_world_us();
     fprintf(perf_f, "%.0f,%.1f,%llu,%llu,%.1f,%llu,%llu,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,"
-                    "%u,%u,%u,%llu,%llu,%llu,%llu,%d,%d,%.2f,%u,%d,%s,%d,%d,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.2f,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.2f,%.2f,%.1f\n",
+                    "%u,%u,%u,%llu,%llu,%llu,%llu,%d,%d,%.2f,%u,%d,%s,%d,%d,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.2f,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.2f,%.2f,%.1f,"
+                    "%.3f,%.1f,%llu,%llu,%llu,%llu,%llu,%.1f,%llu\n",
             (double)s->t, g >= 0 ? (double)g / 1e6 : -1.0, (unsigned long long)s->frame, (unsigned long long)ps.frames,
             ps.worst_ns * ms, (unsigned long long)ps.over34, (unsigned long long)ps.over50, W(PERF_XLATE), W(PERF_PIPE),
             W(PERF_TEX), ps.worst_replay * ms, W(PERF_FENCE) + W(PERF_DRAIN), W(PERF_PACE), ps.sum_ns * ms / f,
@@ -322,7 +326,10 @@ static void perf_row(const Sample *s) {
             (double)sy.apu_w, (double)sy.bat_w, (double)sy.bat_pct, (double)sy.cpu_c, (double)sy.gpu_c, (double)sy.fan,
             (double)sy.gpu_busy, (double)sy.cpu_mhz, (double)sy.gpu_mhz, (double)sy.game_cores, perf_mark,
             sp[KERN_SPLIT_RUN], sp[KERN_SPLIT_CORE], sp[KERN_SPLIT_HOST], sp[KERN_SPLIT_SLEEP], sp[KERN_SPLIT_WAIT],
-            (double)sy.cpu_max_mhz, core_max * ms, over_max * ms, (double)sleeps / f);
+            (double)sy.cpu_max_mhz, core_max * ms, over_max * ms, (double)sleeps / f,
+            ah.render_max_ms, ah.queued_min_ms, (unsigned long long)ah.underruns, (unsigned long long)ah.missing,
+            (unsigned long long)ah.clipped, (unsigned long long)ah.nonfinite, (unsigned long long)ah.bursts, ah.lag_max_ms,
+            (unsigned long long)ah.aux_bad);
 #undef W
 #undef A
     perf_mark = 0;

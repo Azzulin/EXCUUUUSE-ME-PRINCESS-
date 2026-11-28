@@ -353,6 +353,28 @@ primeira com o censo de páginas sujas ligado (o trace de perf o ligava sozinho)
 - Rota de 175 s, janelas de 5 s em silêncio exato: **21 de 37** antes da correção da ordem dos mixes, **1 de 37**
   depois (só a do boot); rms 0,04–0,25 nas cinemáticas e no vídeo, 0,06–0,08 na batalha (antes ~0,02).
 
+## Áudio: renderer, efeitos do jogo e o dispositivo do Deck (2026-11-28, sessão 22)
+
+- Um renderer só por sessão: 48 kHz, 240 quadros por frame (5 ms), REV8, 138 vozes, 132 mix buffers, 19 submixes,
+  **16 efeitos**, 85 splitters com 1 800 destinos, 1 sink (6 canais). Só `audren:u` é aberto; `IAudioOut` nunca.
+- **Todos os 16 efeitos são do tipo 2 (aux)**: o DSP do jogo (reverb, compressão etc.) roda na CPU dele, nos mixes 3, 5,
+  6, 7, 8, 9 e 11 (2, 6 ou 12 canais). Nenhum efeito nativo do renderer (delay, reverb, reverb 3D, biquad, limiter,
+  compressor) aparece no censo.
+- Anéis aux de **4 frames (20 ms)** por canal (`capacity` = canais × 960). Em regime o jogo deixa **1 frame esperando**
+  no envio e o retorno **cheio** antes de cada leitura do DSP (3 frames à frente depois dela): a folga contra frames do
+  DSP sem o jogo entre eles é de 3 frames.
+- Vozes na batalha: até ~65 ADPCM 32 kHz mono (efeitos, pitch 0,97–1,04) e a música em PCM16 48 kHz (voz 119 no censo,
+  2 canais, mix 9 → splitter 2).
+- **Deck (SteamOS 3.9, PipeWire 1.6.8):** a SDL abre o alto-falante e o fone Bluetooth com **período de 1024 quadros**
+  (21,3 ms; quantum do PipeWire 512, mínimo 256); alvo da fila 42,7 ms. Limite de nice do processo 0 (hard −8 em
+  `/etc/security/limits.d`; rtkit ativo): o nice −5 pedido para a thread de render **não é aplicado**.
+- Notebook (Realtek, WASAPI): período 480 quadros, alvo 20 ms. Com `SDL_AUDIO_DRIVER=directsound
+  SDL_AUDIO_DEVICE_SAMPLE_FRAMES=1024` o período fica em 1024, como no Deck.
+- Custo do render (notebook, batalha): média 0,14–0,4 ms por frame de 5 ms, pior frame por segundo 0,5–0,6 ms de
+  mediana, pico isolado 4,5 ms em 30 min. Nenhuma amostra não finita nem estágio disparado em 30 min.
+- O pico da saída bate 1,0 (saturação no clamp do sink) em algumas centenas de amostras por sessão (notebook: 500–700
+  em 5–30 min; Deck: ~100 segundos com pico 1,00 em 34 min).
+
 ## Resolução do jogo (2026-11-09, lido no `main`)
 
 - `nnMain` monta a configuração do dispositivo KTGL na pilha: `{1920, 1080, 3, 9, 5, intervalo 2, 9, 1920, 1080, ...}`

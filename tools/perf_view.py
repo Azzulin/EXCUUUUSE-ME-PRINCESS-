@@ -194,6 +194,25 @@ def main():
               f"{statistics.mean(num(r, 'gpu_mhz') for r in play):.0f} MHz; núcleos do jogo "
               f"{statistics.mean(num(r, 'game_cores') for r in play):.2f}")
 
+    # audio (logs that carry the aud_* columns, session 22 on): the renderer's health over the whole session
+    if "aud_render_ms" in rows[0]:
+        aud = [r for r in rows if num(r, "aud_queue_ms", -1) >= 0 and num(r, "t_s") >= 30]   # past the boot's start
+        if aud:
+            und = sum(num(r, "aud_underruns") for r in aud)
+            bad = [r for r in aud if num(r, "aud_underruns") or num(r, "aud_nonfinite") or num(r, "aud_bursts")
+                   or num(r, "aud_aux_bad")]
+            print(f"\n== Áudio ==")
+            print(f"  render: pior frame {max(num(r, 'aud_render_ms') for r in aud):.2f} ms (orçamento 5 ms), mediana dos "
+                  f"piores por segundo {statistics.median(num(r, 'aud_render_ms') for r in aud):.2f} ms; frames colados "
+                  f"{sum(num(r, 'aud_bursts') for r in aud):.0f}; fila mínima {min(num(r, 'aud_queue_ms') for r in aud):.1f} ms")
+            print(f"  saída: underruns {und:.0f} ({sum(num(r, 'aud_missing') for r in aud):.0f} quadros), amostras saturadas "
+                  f"{sum(num(r, 'aud_clipped') for r in aud):.0f}, não finitas {sum(num(r, 'aud_nonfinite') for r in aud):.0f}; "
+                  f"trocas aux corrompidas {sum(num(r, 'aud_aux_bad') for r in aud):.0f}; "
+                  f"{len(bad)} segundos com underrun, NaN, frames colados ou aux corrompido")
+            for r in bad[:10]:
+                print(f"    {fmt_t(num(r, 't_s'))} underruns {num(r, 'aud_underruns'):.0f}, não finitas "
+                      f"{num(r, 'aud_nonfinite'):.0f}, colados {num(r, 'aud_bursts'):.0f}, aux {num(r, 'aud_aux_bad'):.0f}, fila mín. {num(r, 'aud_queue_ms'):.1f} ms")
+
     # marks
     marks = [i for i, r in enumerate(rows) if num(r, "mark") > 0]
     if marks:

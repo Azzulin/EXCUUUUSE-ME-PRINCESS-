@@ -142,6 +142,9 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
     lido por nada); menu em **pt-BR completo** (378 traduções da 0.1.5 cujo inglês não mudou + 139 novas) e
     **russo e chinês simplificado parciais** (378 de 517, o resto cai no inglês); fonte do menu sem `#embed` e CPUID
     direto no `sha256.c` (build no clang 18 do Ubuntu, correções da nossa 0.1.6).
+  - **Medido:** build completa no WSL (`~/acr-build`), `--selftest` sem falhas, testes de ferramentas OK;
+    `--probe-services` com 75 falhas de 4131, todas do registro de overrides (`matches no relocation` /
+    `linked but not probed`), em código da base que a migração não tocou: investigar.
   - **Fica para depois:** README/GUIA/GUIDE reescritos para o instalador da base; traduzir os 139 ids que faltam em
     russo e chinês; migrar quem já testa (o `aoc.ini` vira `settings.ini`, saves em `profile/`); a medição da thread
     principal e as colunas de áudio do CSV (`b57d7c0`, `949bcb3`), se ainda fizerem falta depois do áudio novo da

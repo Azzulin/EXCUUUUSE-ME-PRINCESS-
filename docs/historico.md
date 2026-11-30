@@ -1563,3 +1563,18 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
   FSR 3.1, co-op, otimizações de upload e de shaders. **Decisões do dono:** o projeto passa a ser GPL-3.0 ou posterior
   (`LICENSE` com a permissão adicional da DLSS, README, guias, `THIRD_PARTY_NOTICES.md` e AGENTS.md atualizados) e a
   base passa a ser o código deles, com os nossos extras reaplicados por cima. Clonado em `refs/eliasm4r-aoc`.
+
+## Sessão 23, parte 2 — 2026-11-29 (notebook): base AgeOfCalamityRecomp 0.3.9 (branch `migracao-acr`)
+
+- Licença GPL-3.0 ou posterior no `main` (`4e43611`), com a permissão adicional da DLSS.
+- Merge `36714c3` com o histórico do `eliasm4r/AgeOfCalamityRecomp` (remoto `acr`): código da base, docs nossos.
+  Removido o que a base substituiu (launcher C++, `aoc.rc`, `restbl`, `ov_zstd`, `camera_speed`, backends SDL do
+  imgui) e `audio_dump.py`/`elfdeps.py`; links de relatório e RecompLauncher para o nosso repositório.
+- Extras em `cc20335`: `dump_paths` em todas as ferramentas do dump, inventário tolerante a outros jogos (testado na
+  pasta do RecompHub: base, update 1.3.0 e 4 DLCs achados, prod.keys em `Keys/`), menu pt-BR completo (378 + 139
+  traduções), russo e chinês parciais (378 de 517), fonte sem `#embed`, CPUID no `sha256.c`.
+- Medido: `tools/build.py --work ~/acr-build gen guest host` completo no WSL (executável de 225 MB), `--selftest`
+  sem falhas, `tests.test_tools` 55 testes OK. `--probe-services` falha em 75 de 4131 checagens, todas do registro de
+  overrides (`override ... matches no relocation` / `linked but not probed`), em código que a migração não tocou:
+  vem da base e fica para investigar.
+- Sem push, sem release. Pendências no handover §6.

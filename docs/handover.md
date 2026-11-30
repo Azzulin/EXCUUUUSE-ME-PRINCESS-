@@ -145,8 +145,21 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
   - **Medido:** build completa no WSL (`~/acr-build`), `--selftest` sem falhas, testes de ferramentas OK;
     `--probe-services` com 75 falhas de 4131, todas do registro de overrides (`matches no relocation` /
     `linked but not probed`), em código da base que a migração não tocou: investigar.
-  - **Fica para depois:** README/GUIA/GUIDE reescritos para o instalador da base; traduzir os 139 ids que faltam em
-    russo e chinês; migrar quem já testa (o `aoc.ini` vira `settings.ini`, saves em `profile/`); a medição da thread
+  - **Parte 3 (mesma noite): migração dos testers e docs** (`afbe28b`, `20bd6fd`). `tools/migrate_from_aoc.py`
+    (profile/, aoc.ini -> settings.ini sem `vk_recorder`/`crumb_draws`, mods/, `--move-romfs`); botão **Import from
+    AoC Recomp 0.1.x...** no instalador; a ferramenta vai na pasta do Deck (`tools/`, com instrução no README.txt);
+    o runtime (`cfg.c` `carry_old_ini`) copia o `aoc.ini` quando a pasta só tem ele ou um `settings.ini` sem chaves.
+    Corrigido defeito da base no Linux: o projeto do `xlate` ficava em `BUILD/xlate`, o mesmo nome do binário, e o
+    `dist` parava (agora `xlate-src`). README bilíngue, GUIA/GUIDE e o formulário de issue reescritos.
+    **Testado no Deck do dono:** pasta nova em `/run/media/mmcblk0p1/Games/AgeOfCalamityRecomp` (1,7 GB por SSH em
+    1 min), migração da `aoc-deck` (6 arquivos de save, 8 configurações, `romfs.bin` de 10,9 GB **movido**: a pasta
+    antiga ficou sem ele), selftest OK, 120 s com a rota `input-route1`: save carregado (Link nível 17), **30,0 fps
+    estáveis, velocidade 1,000**, pior quadro 42 ms, imagem certa na tela (`ACR_PRESENT_SHOT`; o `--shot` grava a
+    imagem 1920x1080 antes do recorte e mostra os 960x540 num canto, não é defeito). O atalho da Steam ainda aponta
+    para a pasta antiga: falta rodar `sh install-shortcut.sh` na nova e trocar o atalho (Modo Desktop).
+    O `pkill -f` do `deck_run.sh` derruba uma sessão SSH cuja linha de comando tenha `/AgeOfCalamityRecomp `
+    (montar o caminho em partes, como em `D=.../AgeOf; G=${D}CalamityRecomp`).
+  - **Fica para depois:** traduzir os 139 ids que faltam em russo e chinês; a medição da thread
     principal e as colunas de áudio do CSV (`b57d7c0`, `949bcb3`), se ainda fizerem falta depois do áudio novo da
     base (0.3.6/0.3.7); confirmar no Deck. A correção do `vkCmdDrawIndirect` já vem na base.
 

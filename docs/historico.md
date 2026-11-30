@@ -1578,3 +1578,13 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
   overrides (`override ... matches no relocation` / `linked but not probed`), em código que a migração não tocou:
   vem da base e fica para investigar.
 - Sem push, sem release. Pendências no handover §6.
+
+## Sessão 23, parte 3 — 2026-11-29 (notebook + Deck): migração dos testers, docs, teste no Deck
+
+- `tools/migrate_from_aoc.py`, botão no instalador, ferramenta na pasta do Deck e cópia automática do `aoc.ini` no
+  runtime (`cfg.c` `carry_old_ini`), testada no WSL (2 chaves levadas, `VK_RECORDER`/`CRUMB_DRAWS` deixadas de fora,
+  `aoc.ini` intacto) e em pastas falsas no Windows (profile novo guardado de lado, romfs movido).
+- Defeito da base no Linux corrigido: `tools/build_xlate.py` usava `BUILD/xlate` para o projeto e para o binário.
+- Deck: `dist` da base gerado no WSL (sysroot sniper baixado, xlate compilado com .NET 10), enviado por SSH, migração
+  da `aoc-deck` (romfs movido), selftest e 2 corridas de 110-120 s com o save do dono a 30,0 fps (pior quadro 42 ms).
+- README, GUIA, GUIDE e `problema.yml` reescritos para o instalador da base. Commits `afbe28b` e `20bd6fd`, sem push.

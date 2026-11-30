@@ -40,7 +40,7 @@ enum {
     R_SetDepthWriteEnable, R_SetFrontFace, R_SetPrimitiveRestartEnable, R_SetPrimitiveTopology,
     R_SetRasterizerDiscardEnable, R_SetScissorWithCount, R_SetStencilCompareMask, R_SetStencilOp, R_SetStencilReference,
     R_SetStencilTestEnable, R_SetStencilWriteMask, R_SetViewportWithCount, R_WriteTimestamp, R_WriteTimestamp2,
-    R_PushTpl, R_Push, R_VertexInput, R_Bool, R_PolygonMode, R_BlendEnable, R_BlendEquation, R_WriteMask, R_EndCb,
+    R_PushTpl, R_Push, R_VertexInput, R_Bool, R_PolygonMode, R_BlendEnable, R_BlendEquation, R_WriteMask, R_EndCb, R_Crumb,
 };
 
 static uint64_t now_ns(void) { return plat_now_ns(); }
@@ -133,11 +133,11 @@ void rec_begin(VkCommandBuffer cb) {
         // or VK_ERROR_DEVICE_LOST with a breadcrumb naming a part of a replay submission, and vk_recorder = 0 gets
         // past it). Keeping objects until their submission completed and ending a part from the recorder
         // (rec_end_cb) fixed the white scene on an RX 6700 XT, but not this: 0.2.8 turned the recorder on for every
-        // GPU and the AMD reports came back the same day. AOC_VK_RECORDER=1 turns it on for an A/B run.
-        const char *set = cfg_get("AOC_VK_RECORDER");
+        // GPU and the AMD reports came back the same day. ACR_VK_RECORDER=1 turns it on for an A/B run.
+        const char *set = cfg_get("ACR_VK_RECORDER");
         mode = rt_knob("VK_RECORDER", vk_caps.amd ? "0" : "1");
         if (!mode && vk_caps.amd && !(set && *set))
-            rt_log("vk_rec: no recorder thread on AMD GPUs (AOC_VK_RECORDER=1 turns it on)");
+            rt_log("vk_rec: no recorder thread on AMD GPUs (ACR_VK_RECORDER=1 turns it on)");
         if (mode) {
             plat_event_init(&wake_ev, 0, 0);
             rec_prio = plat_thread_priority_get();
@@ -147,7 +147,7 @@ void rec_begin(VkCommandBuffer cb) {
                 mode = 0;
             } else {
                 rt_log("vk_rec: the replay's Vulkan commands are made by a recorder thread%s",
-                       mode == 2 ? " in the B blocks (AOC_AB)" : "");
+                       mode == 2 ? " in the B blocks (ACR_AB)" : "");
             }
         }
     }
@@ -164,11 +164,11 @@ void rec_end(void) {
     rec_live = 0;
 }
 
-// AOC_REC_END (default 1): the thread that recorded the part also ends it, after the breadcrumb crumb (kind 0: none)
+// ACR_REC_END (default 1): the thread that recorded the part also ends it, after the breadcrumb crumb (kind 0: none)
 // that vk_sync.c writes at the end of a submission. On an RX 6700 XT (driver 26.10.1, issue #5) parts the recorder
 // recorded and the submitting thread ended broke when a submission was split (vk_sync.c vk_sync_split): the GPU hung
 // or the scene turned green, then white. The handoff in rec_drain orders the two threads, so Vulkan allows the old
-// split; the driver did not cope with it. AOC_REC_END=0 brings the old split back.
+// split; the driver did not cope with it. ACR_REC_END=0 brings the old split back.
 // The line is written only when a part was recorded by the recorder: with the recorder off (the default on AMD) the
 // switch changes nothing, and reports read an unconditional line as proof that the recorder was running (#315).
 typedef struct { int kind; uint64_t n; } A_EndCb;
@@ -177,7 +177,7 @@ int rec_end_cb(VkCommandBuffer cb, int crumb, uint64_t n) {
     if (mode < 0) mode = rt_knob("REC_END", "1");
     if (rec_live && cb == rec_cb && !said) {
         said = 1;
-        rt_log("vk_rec: a part the recorder records is ended by %s (AOC_REC_END=%d)",
+        rt_log("vk_rec: a part the recorder records is ended by %s (ACR_REC_END=%d)",
                mode ? "the recorder" : "the submitting thread", mode);
     }
     if (!rec_live || cb != rec_cb || !mode) {
@@ -527,6 +527,14 @@ void rec_bool(PFN_vkCmdSetDepthClampEnableEXT fn, VkCommandBuffer cb, VkBool32 v
     pub();
 }
 
+// A GPU breadcrumb (vk_crumbs.c) in the recorded order: ACR_CRUMB_DRAWS marks every draw of a part the recorder makes.
+void rec_crumb(VkCommandBuffer cb, int kind, uint64_t n) {
+    if (!OWNED(cb)) { vk_crumb(cb, kind, n); return; }
+    A_EndCb *a = put(R_Crumb, sizeof *a);
+    *a = (A_EndCb){kind, n};
+    pub();
+}
+
 typedef struct { PFN_vkCmdSetPolygonModeEXT fn; VkPolygonMode m; } A_PolygonMode;
 void rec_polygon_mode(PFN_vkCmdSetPolygonModeEXT fn, VkCommandBuffer cb, VkPolygonMode m) {
     if (!OWNED(cb)) { fn(cb, m); return; }
@@ -623,6 +631,7 @@ static void exec_packet(uint32_t op, void *p) {
     case R_BlendEnable: { A_Targets *a = p; ((PFN_vkCmdSetColorBlendEnableEXT)a->fn)(cb, a->first, a->n, a->v); break; }
     case R_BlendEquation: { A_Targets *a = p; ((PFN_vkCmdSetColorBlendEquationEXT)a->fn)(cb, a->first, a->n, a->v); break; }
     case R_WriteMask: { A_Targets *a = p; ((PFN_vkCmdSetColorWriteMaskEXT)a->fn)(cb, a->first, a->n, a->v); break; }
+    case R_Crumb: { A_EndCb *a = p; vk_crumb(cb, a->kind, a->n); break; }
     case R_EndCb: {
         A_EndCb *a = p;
         if (a->kind) vk_crumb(cb, a->kind, a->n);

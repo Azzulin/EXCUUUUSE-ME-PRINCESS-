@@ -1,4 +1,4 @@
-// Binding tables (keyboard/mouse and gamepad), their aoc.ini overrides, the pure mapping functions and the Buttons
+// Binding tables (keyboard/mouse and gamepad), their settings.ini overrides, the pure mapping functions and the Buttons
 // tab's edits (input_map.h). No Win32 or SDL here.
 #include <ctype.h>
 #include <math.h>
@@ -173,7 +173,7 @@ void input_map_configure(void) {
     input_map_reset();
     for (int a = 0; a < ACTION_COUNT; a++) {
         char var[32];
-        snprintf(var, sizeof var, "AOC_BIND_%s", action_names[a]);
+        snprintf(var, sizeof var, "ACR_BIND_%s", action_names[a]);
         const char *v = cfg_get(var);
         if (v && *v && input_map_bind(action_names[a], v)) rt_log("input: %s = %s", var + 5, v);
     }
@@ -289,20 +289,24 @@ void input_map_line(const InputMap *m, int action, char *out, size_t n) {
 
 int input_pad_layout_pick(const char *setting, int east_labelled_a) {
     if (setting && (!strcasecmp(setting, "nintendo") || !strcasecmp(setting, "xbox_prompts"))) return PAD_LAYOUT_NINTENDO;
-    if (setting && !strcasecmp(setting, "xbox")) return PAD_LAYOUT_XBOX;
+    if (setting && (!strcasecmp(setting, "xbox") || !strcasecmp(setting, "playstation"))) return PAD_LAYOUT_XBOX;
     return east_labelled_a ? PAD_LAYOUT_NINTENDO : PAD_LAYOUT_XBOX;
 }
 
 int input_prompts_pick(const char *prompts, const char *pad_layout) {
-    if (prompts && *prompts) return !strcasecmp(prompts, "xbox") ? PROMPTS_XBOX : PROMPTS_NINTENDO;
+    if (prompts && *prompts)
+        return !strcasecmp(prompts, "xbox") ? PROMPTS_XBOX : !strcasecmp(prompts, "playstation") ? PROMPTS_PLAYSTATION
+                                                                                                : PROMPTS_NINTENDO;
     return pad_layout && !strcasecmp(pad_layout, "xbox_prompts") ? PROMPTS_XBOX : PROMPTS_NINTENDO;
 }
 
 const char *input_prompts_folder(int prompts, const char *pad_layout) {
-    if (prompts != PROMPTS_XBOX) return NULL;
-    // The folders are read at start, before a pad is open: auto counts as Xbox, as for a pad without Nintendo labels.
+    if (prompts != PROMPTS_XBOX && prompts != PROMPTS_PLAYSTATION) return NULL;
+    // The files are read at start, before a pad is open: auto counts as Xbox, as for a pad without Nintendo labels.
     // A Nintendo-labelled pad under auto plays by label too (its A is on the button labelled A), so it matches as well.
-    return input_pad_layout_pick(pad_layout, 0) == PAD_LAYOUT_NINTENDO ? "romfs-patches-xbox" : "romfs-patches-xbox-label";
+    int by_position = input_pad_layout_pick(pad_layout, 0) == PAD_LAYOUT_NINTENDO;
+    if (prompts == PROMPTS_PLAYSTATION) return by_position ? "prompts-ps.bin" : "prompts-ps-label.bin";
+    return by_position ? "prompts-xbox.bin" : "prompts-xbox-label.bin";
 }
 
 uint64_t input_map_pad_buttons(const uint8_t down[PAD_COUNT], int layout) {
@@ -342,18 +346,20 @@ void input_mouse_stick(int32_t dx, int32_t dy, double dt_s, float sens, int32_t 
     out[1] = (int32_t)lrint(y);
 }
 
-void input_pad_stick(int32_t x, int32_t y, float dead, int32_t out[2]) {
+void input_pad_stick(int32_t x, int32_t y, float dead, float lift, int32_t out[2]) {
     double fx = x / (double)STICK_MAX, fy = y / (double)STICK_MAX, m = sqrt(fx * fx + fy * fy);
     out[0] = out[1] = 0;
+    if (lift > 0 && dead < 0.02f) dead = 0.02f;
     if (m <= dead) return;
-    double k = ((m > 1 ? 1 : m) - dead) / (1 - dead) / m;   // past the edge (a square gate's corner) the length is 1
+    // past the edge (a square gate's corner) the length is 1
+    double k = (lift + ((m > 1 ? 1 : m) - dead) / (1 - dead) * (1 - lift)) / m;
     out[0] = (int32_t)lrint(fmax(-1, fmin(1, fx * k)) * STICK_MAX);
     out[1] = (int32_t)lrint(fmax(-1, fmin(1, fy * k)) * STICK_MAX);
 }
 
 float input_pad_deadzone(int stick) {
-    const char *own = stick ? "AOC_RSTICK_DEADZONE" : "AOC_LSTICK_DEADZONE", *set = cfg_get(own);
-    double v = cfg_double(set && *set ? own : "AOC_STICK_DEADZONE");
+    const char *own = stick ? "ACR_RSTICK_DEADZONE" : "ACR_LSTICK_DEADZONE", *set = cfg_get(own);
+    double v = cfg_double(set && *set ? own : "ACR_STICK_DEADZONE");
     return (float)(v < 0 ? 0 : v > 50 ? 50 : v) / 100.f;
 }
 
@@ -393,7 +399,7 @@ int input_overlay_gate(int *held, uint64_t *buttons) {
     return chord(held, buttons, 1ull << B_STICK_L | 1ull << B_STICK_R);
 }
 
-// L3+R3 as two gestures (AoC: the Steam Deck has no F10 and no spare buttons in Game Mode). Held for hold_ns it opens
+// L3+R3 as two gestures (Age of Calamity: the Steam Deck has no F10 and no spare buttons in Game Mode). Held for hold_ns it opens
 // the quick menu (ui/menu.cpp menu_quick_open), once per hold; let go sooner it steps the performance overlay, as the
 // plain chord did. The game sees neither click while the chord is held. q->held and q->fired are the caller's state.
 int input_quick_gate(InputQuickGate *q, uint64_t *buttons, uint64_t now_ns, uint64_t hold_ns) {

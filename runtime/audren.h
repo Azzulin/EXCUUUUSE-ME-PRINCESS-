@@ -143,6 +143,7 @@ typedef struct {
     int32_t loops_done;
     uint64_t played;
     uint32_t consumed, drops;
+    uint8_t dry;                   // ran out of wave buffers before its end of stream (audren.c advance_voice)
     uint64_t updated;              // AudioRenderer.updates of the last update whose entries named this voice
     struct { int16_t history[2]; int32_t buffer; uint64_t at; } adpcm;   // DSP-ADPCM decode cursor (buffer slot, next sample) and history
     float biquad_state[2][6][2];   // filter, channel: transposed direct-form II delays
@@ -159,6 +160,8 @@ typedef struct AudioRenderer {
     uint64_t behavior_flags, elapsed_frames;
     uint64_t updates;              // RequestUpdate calls so far
     uint64_t stop_released, empty_played, flushed, logged_released;
+    uint64_t dry_voices;           // times a playing voice ran dry and then got buffers again (a gap in a stream)
+    uint64_t unanswered;           // renders after two others with no RequestUpdate between them (render_thread)
     ServerVoice *voices;
     AudrenPoolIn *pools;
     AudrenMixIn *mixes;
@@ -182,15 +185,14 @@ void audio_mixer_update_effects(AudioRenderer *r);
 void audio_mixer_effect_result(AudioRenderer *r, int id, void *output, unsigned size);
 uint32_t audio_mixer_sink_written(AudioRenderer *r, int id);
 void audio_mixer_render(AudioRenderer *r, double seconds);   // after audio_voices_prepare, before voices advance
-// The render thread, after each rendered frame: its cost, the time since the previous render began, and how much
-// later than one frame after the previous one it began (negative: sooner).
-void audio_mixer_frame_done(AudioRenderer *r, uint64_t ns, uint64_t gap_ns, int64_t lag_ns);
 // Device pacing for the render thread at kern_now_ns `now`: 0 renders the next frame now, a positive value waits that
 // many ns (the ring is at its target), -1 leaves the pace to the render thread's timer (no device, renderer stopped,
 // device stalled).
 int64_t audio_mixer_pace_ns(AudioRenderer *r, uint64_t now);
-// The default pacing: the wait before the next render given when the previous one began; -1 when the timer paces.
-int64_t audio_mixer_steady_ns(AudioRenderer *r, uint64_t now, uint64_t last_ns);
+// The playback devices SDL lists now, by name (ACR_AUDIO_DEVICE takes one), at most max; 0 while SDL audio is not up
+// (ACR_AUDIO=none). Any thread; the Sound tab of the menu lists them.
+enum { AUDIO_DEVICE_NAME_MAX = 256 };
+int audio_output_devices(char (*names)[AUDIO_DEVICE_NAME_MAX], int max);
 int audio_buffer_empty(const AudrenWaveBuffer *b);   // no samples to decode: played as soon as it is reached
 void audio_device_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs);   // IAudioDevice
 // The master output volume the game set through IAudioDevice::SetAudioDeviceOutputVolume, 1.0 until it does.

@@ -62,7 +62,7 @@ static bool iequals(std::string_view a, std::string_view b) {
 static void set_current_dir(const std::string &path) {
     g_current_dir = path;
     snprintf(g_dir_input, sizeof(g_dir_input), "%s", g_current_dir.c_str());
-    cfg_set("AOC_AMIIBO_DIR", g_current_dir.c_str());
+    cfg_set("ACR_AMIIBO_DIR", g_current_dir.c_str());
 }
 
 static void refresh_dir(void) {
@@ -116,7 +116,7 @@ void tab_amiibo(float scale) {
     (void)scale;   // the rows take ImGui's own sizes, already scaled with the font
     static bool s_inited = false;
     if (!s_inited) {
-        const char *cfg_dir = cfg_get("AOC_AMIIBO_DIR");
+        const char *cfg_dir = cfg_get("ACR_AMIIBO_DIR");
         if (cfg_dir && *cfg_dir) {
             g_current_dir = cfg_dir;
         } else {
@@ -134,7 +134,7 @@ void tab_amiibo(float scale) {
 
     // ---- Left Pane: Explorer & List ----
     ImGui::BeginChild("##amiibo_explorer", ImVec2(left_w, content_h), true);
-    ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1.0f), "%s", menu_text(UI_MENU_AMIIBO_DIR));
+    ImGui::TextColored(ImVec4(0.98f, 0.66f, 0.28f, 1), "%s", menu_text(UI_MENU_AMIIBO_DIR));
 
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     if (ImGui::InputText("##amiibo_dir_input", g_dir_input, sizeof(g_dir_input), ImGuiInputTextFlags_EnterReturnsTrue)) {
@@ -195,7 +195,7 @@ void tab_amiibo(float scale) {
 
     // ---- Right Pane: Controls & Status ----
     ImGui::BeginChild("##amiibo_controls", ImVec2(right_w, content_h), true);
-    ImGui::TextColored(ImVec4(0.93f, 0.76f, 0.33f, 1.0f), "%s", menu_text(UI_MENU_AMIIBO_READER));
+    ImGui::TextColored(ImVec4(0.98f, 0.66f, 0.28f, 1), "%s", menu_text(UI_MENU_AMIIBO_READER));
     ImGui::Separator();
 
     AmiiboDeviceState state = amiibo_get_device_state();

@@ -24,6 +24,7 @@
 #include "nvn_api.h"
 #include "nvn_hmap.h"
 #include "nvn_tex.h"
+#include "prompts.h"
 #include "tex.h"
 #include "vk.h"
 #include "vk_exec.h"
@@ -47,6 +48,7 @@ typedef struct Tex {
     uint32_t wgen;                // page generation of the last upload check
     uint32_t checked;             // submit_epoch of the last check from a draw binding
     int uploaded, released;
+    uint32_t prompts_gen;   // a texture of the game's buttons (prompts.c): the prompts_gen it was uploaded at, else 0
     uint32_t n_up;                // uploads of this entry (vk_texture_debug)
     int last_ch;                  // last vk_mem_changed result of make_fresh: 1 written, 0 clean, -1 not tracked
     struct Tex *next_at;          // other entries at the same storage address
@@ -94,7 +96,7 @@ static uint64_t n_uploads, n_reuploads;
 static uint64_t own_bytes, n_cache_drops, n_cache_drop_bytes;
 // Re-uploads since the last perf line (tex_lock): all, and those of textures a WriteTexels wrote since their last upload.
 static uint64_t ru_n, ru_bytes, ru_ns, ru_wt_n, ru_wt_bytes, ru_wt_ns;
-// AOC_TEX_ALIAS (default on; =0: a new image over live storage starts empty): a new descriptor over the storage of a
+// ACR_TEX_ALIAS (default on; =0: a new image over live storage starts empty): a new descriptor over the storage of a
 // live image that the GPU wrote gets that image's content (alias_copy). Counts since the last log line.
 static int tex_alias = -1;
 static uint64_t n_alias_copied, n_alias_upload, n_alias_uninit;
@@ -296,7 +298,7 @@ static void init_image(Tex *e, VkCommandBuffer cb) {
     }
 }
 
-// AOC_SHADOW_SCALE (1 to 4): the game's shadow maps are made this many times larger on each side. Astral Chain renders its
+// ACR_SHADOW_SCALE (1 to 4): the game's shadow maps are made this many times larger on each side. Astral Chain renders its
 // sun cascades into a 960x960 DEPTH16 2D array of 4 layers and its static shadows into 1440x1440 and 720x720 arrays of 2,
 // whatever the output resolution, and shrinks the cascades under load (872, 848, 800, 480 and so on). Those are made
 // larger here: render passes into them scale the game's viewports and scissors (vk_exec.c resolve_rt, pass_scale),
@@ -306,7 +308,7 @@ static void init_image(Tex *e, VkCommandBuffer cb) {
 static int shadow_scale(void) {
     static int scale = -1;
     if (scale < 0) {
-        int s = cfg_int("AOC_SHADOW_SCALE");
+        int s = cfg_int("ACR_SHADOW_SCALE");
         s = s < 1 ? 1 : s > 4 ? 4 : s;
         rt_log("vk: shadow map scale %d", s);
         scale = s;
@@ -317,10 +319,14 @@ static int shadow_scale(void) {
 static int shadow_scale_of(const nvn_texdesc *d, const TexVkFormat *f, uint32_t samples, int mirrored) {
     int scale = shadow_scale();
     if (scale == 1 || mirrored || samples > 1 || d->format != NVN_FORMAT_DEPTH16 || !f->depth) return 1;
-    if (d->target != NVN_TEXTURE_TARGET_2D_ARRAY || d->width != d->height || d->width < 256 || d->depth < 2 || d->depth > 4)
-        return 1;
+    // Astral Chain: square arrays of 2 to 4 layers. Age of Calamity: one 1024x2048 DEPTH16 2D atlas for the sun (its
+    // only DEPTH16 target in a Hyrule Field battle frame, ACR_DUMP), its cascades one above the other.
+    int ac = d->target == NVN_TEXTURE_TARGET_2D_ARRAY && d->width == d->height && d->width >= 256 && d->depth >= 2 &&
+             d->depth <= 4;
+    int aoc = d->target == NVN_TEXTURE_TARGET_2D && d->width >= 512 && (d->height == d->width || d->height == 2 * d->width);
+    if (!ac && !aoc) return 1;
     uint32_t most = vk_ctx()->props.limits.maxImageDimension2D;
-    return d->width * (uint32_t)scale <= most ? scale : 1;
+    return (d->width > d->height ? d->width : d->height) * (uint32_t)scale <= most ? scale : 1;
 }
 
 // defer_init: the caller records the image's first transition (init_image or alias_copy).
@@ -384,14 +390,14 @@ static Tex *create_tex(const tex_t *t, const TexKey *k, int defer_init) {
                             .samples = (VkSampleCountFlagBits)samples, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = usage,
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     int bw, bh, block_views = 0;
-    // AOC_BLOCK_VIEWS_3D (default 0): a 3D BC image also gets block views. On RDNA2 cards (driver 26.10.1, issue #5)
+    // ACR_BLOCK_VIEWS_3D (default 0): a 3D BC image also gets block views. On RDNA2 cards (driver 26.10.1, issue #5)
     // the 32x32x32 BC4 volume the game creates at the logo, made BLOCK_TEXEL_VIEW_COMPATIBLE and 2D_ARRAY_COMPATIBLE,
     // took a GPU write just past the end of its memory: device lost at the first submit after it when the image ended
     // its memory block. Draws into a 3D BC image go through a stand-in instead (vk_exec.c bc_target).
     static int bv3d = -1;
     if (bv3d < 0) {
         bv3d = rt_knob("BLOCK_VIEWS_3D", "0");
-        rt_log("vk: 3D BC textures %s (AOC_BLOCK_VIEWS_3D=%d)", bv3d ? "get block views (renderable)" : "have no block views",
+        rt_log("vk: 3D BC textures %s (ACR_BLOCK_VIEWS_3D=%d)", bv3d ? "get block views (renderable)" : "have no block views",
                bv3d);
     }
     if (!ds && samples == 1 && f.vk == f.ideal && nvn_fmt_bpb(d->format, &bw, &bh) && bw == 4 && bh == 4 &&
@@ -568,7 +574,7 @@ static void sweep_released(void) {
     while (nreleased > RELEASED_MAX && rel_head) destroy_tex(rel_head);
 }
 
-// AOC_TEX_VRAM_PRESSURE (percent of the device-local budget, default 90; 0 = off): above it, each submit drops up to
+// ACR_TEX_VRAM_PRESSURE (percent of the device-local budget, default 90; 0 = off): above it, each submit drops up to
 // PRESSURE_STEP of the oldest released entries, so a 4 GiB card does not keep RELEASED_MAX released images (each ASTC
 // one decoded to RGBA8) while the heap spills into system memory. A few per submit, for the reason above. Only entries
 // that come back intact are dropped: mirrored ones the GPU never wrote, re-uploaded from their storage. A render target
@@ -580,7 +586,7 @@ static uint64_t n_pressure_drops;
 
 static void sweep_pressure(void) {   // tex_lock held
     if (vram_pressure < 0) {
-        const char *s = cfg_get("AOC_TEX_VRAM_PRESSURE");
+        const char *s = cfg_get("ACR_TEX_VRAM_PRESSURE");
         vram_pressure = s && *s ? atoi(s) : 90;
         if (vram_pressure < 0 || vram_pressure > 100) vram_pressure = 90;
         rt_log("vk: released textures under VRAM pressure: %s%d%%", vram_pressure ? "dropped above " : "off", vram_pressure);
@@ -598,7 +604,7 @@ static void sweep_pressure(void) {   // tex_lock held
     }
 }
 
-// AOC_TEX_CACHE_MB: own memory the texture images may take, in MiB, live and released together. Empty or 0: an eighth
+// ACR_TEX_CACHE_MB: own memory the texture images may take, in MiB, live and released together. Empty or 0: an eighth
 // of the device budget, at least 512 MiB and at most 2 GiB; negative: no budget. Past it, the least recently used
 // entries that can come back intact are dropped, a few per submit, and uploaded again when the game binds them. The
 // released sweep above bounds the cache's dead entries by count; this one bounds the memory of everything it holds.
@@ -610,7 +616,7 @@ static int cache_budget_read;
 static void cache_budget_init(void) {   // tex_lock held
     if (cache_budget_read) return;
     cache_budget_read = 1;
-    const char *s = cfg_value("AOC_TEX_CACHE_MB");
+    const char *s = cfg_value("ACR_TEX_CACHE_MB");
     long mb = s && *s ? strtol(s, NULL, 10) : 0;
     if (mb > 0) {
         cache_budget = (uint64_t)mb << 20;
@@ -623,7 +629,7 @@ static void cache_budget_init(void) {   // tex_lock held
         if (cache_budget < (512ull << 20)) cache_budget = 512ull << 20;
         if (cache_budget > (2048ull << 20)) cache_budget = 2048ull << 20;
     }
-    rt_log("vk: texture cache: %llu MiB of images (AOC_TEX_CACHE_MB)", (unsigned long long)(cache_budget >> 20));
+    rt_log("vk: texture cache: %llu MiB of images (ACR_TEX_CACHE_MB)", (unsigned long long)(cache_budget >> 20));
 }
 
 static int cache_evictable(const Tex *e) {
@@ -679,7 +685,7 @@ static void shrink_rgb(int format, const uint8_t *src, uint8_t *dst, size_t n) {
     for (size_t i = 0; i < n; i++, src += 4 * e, dst += 3 * e) memcpy(dst, src, 3 * e);
 }
 
-// AOC_ASTC=check: the compute decoder's texels of n regions (gpu: the regions one after the other) against
+// ACR_ASTC=check: the compute decoder's texels of n regions (gpu: the regions one after the other) against
 // astc_decode_ldr of the same raw blocks (raw: the staging bytes the regions point into).
 static void astc_check(const Tex *e, const uint8_t *raw, const VkAstcRegion *ar, int n, const uint8_t *gpu) {
     static volatile int32_t n_bad;
@@ -719,7 +725,7 @@ static void astc_check(const Tex *e, const uint8_t *raw, const VkAstcRegion *ar,
                (unsigned long long)n_texels, (unsigned long long)n_diff_tex);
 }
 
-// Staging bytes of one part of a texture upload decoded or copied on the CPU (see upload). With AOC_ASTC=cpu a
+// Staging bytes of one part of a texture upload decoded or copied on the CPU (see upload). With ACR_ASTC=cpu a
 // large ASTC array decodes to RGBA8 in one go: a staging buffer of 676682336 bytes failed (-2) on an Intel UHD with
 // 8 GB of shared memory and the game closed before the title screen.
 #define UPLOAD_PART (32ull << 20)   // fits the staging pool (vk_staging takes up to half of its 64 MiB block)
@@ -791,6 +797,12 @@ static void upload(Tex *e) {
                 rg[k].bufferRowLength = w, rg[k].bufferImageHeight = h;
             } else {
                 rg[k].bufferRowLength = rb / (uint32_t)bpb * (uint32_t)bw, rg[k].bufferImageHeight = rows * (uint32_t)bh;
+                if (n == 1 && !is3d) {   // the textures of the game's buttons: the selected ones (prompts.c)
+                    uint32_t pg = prompts_gen();
+                    if (prompts_swap(w, h, d->format == NVN_FORMAT_RGBA_DXT5 || d->format == NVN_FORMAT_RGBA_DXT5_SRGB,
+                                     dst, raw))
+                        e->prompts_gen = pg;
+                }
             }
             free(tmp);
         }
@@ -854,7 +866,7 @@ static int fills_no_page(const Tex *e) {
 }
 
 // A texture that fills no page keeps a copy of its storage bytes from when a GPU write to it was recorded
-// (vk_texture_gpu_written), up to SNAP_MAX bytes; wb_exact (AOC_WB_EXACT, default on) enables it.
+// (vk_texture_gpu_written), up to SNAP_MAX bytes; wb_exact (ACR_WB_EXACT, default on) enables it.
 enum { SNAP_MAX = 4096 };
 static int wb_exact = -1;
 static volatile int32_t n_kept;
@@ -865,7 +877,7 @@ static volatile int32_t n_kept;
 // camera renders the ID, screen rect and depth of what is under the reticle into 4x4 targets of 512 bytes, two
 // slots used in turn, and the CPU reads them a frame later. One slot's rect target shares its page with data the CPU
 // writes every frame: without the copy its renders were never written back, the game read a zero rect every other
-// frame and the target's name label blinked. AOC_WB_EXACT=0 restores the page-only decision.
+// frame and the target's name label blinked. ACR_WB_EXACT=0 restores the page-only decision.
 static int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now) {
     uint64_t lo = (e->pub.addr + 0xfff) & ~0xfffull, hi = (e->pub.addr + e->t.L.size) & ~0xfffull;
     if (hi <= lo) lo = e->pub.addr, hi = e->pub.addr + e->t.L.size;
@@ -880,6 +892,7 @@ static int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now) {
 // A mirrored texture is uploaded on first use and again when its storage pages carry a newer write generation.
 static void make_fresh(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
+    if (e->prompts_gen && e->prompts_gen != prompts_gen()) e->uploaded = 0;   // other prompts selected: upload again
     uint64_t size = e->t.L.size;
     if (!e->uploaded) {
         vk_mem_changed(e->pub.addr, size, 0, &e->wgen);   // resets the write bits before the storage is read
@@ -898,6 +911,7 @@ static void make_fresh(Tex *e) {
 // after it, during this replay) keeps its write-watch bit and is caught by the next submission's snapshot.
 static void make_fresh_snap(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
+    if (e->prompts_gen && e->prompts_gen != prompts_gen()) e->uploaded = 0;   // other prompts selected: upload again
     uint32_t now;
     n_checks++;
     int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->uploaded ? e->wgen : 0, submit_epoch, &now);
@@ -907,7 +921,7 @@ static void make_fresh_snap(Tex *e) {
     if (ch) upload(e);
 }
 
-// ---------------------------------------------------------------- aliases (AOC_TEX_ALIAS)
+// ---------------------------------------------------------------- aliases (ACR_TEX_ALIAS)
 // Bytes per block and block size of the image's VkFormat (ASTC decodes to RGBA8, RGB expands to RGBA); 0 when the
 // VkFormat substitutes another one of unknown size.
 static int img_block(const Tex *e, int *bw, int *bh) {
@@ -992,7 +1006,7 @@ static Tex *entry_of(const tex_t *t) {
     Tex *e = nvn_hm_get(&by_key, &k);
     if (!e) {
         if (tex_alias < 0) {
-            tex_alias = cfg_bool("AOC_TEX_ALIAS");
+            tex_alias = cfg_bool("ACR_TEX_ALIAS");
             rt_log("vk: texture aliases: %s", tex_alias ? "a new image takes the live image's content" : "a new image starts empty");
         }
         if (!(e = create_tex(t, &k, tex_alias))) return NULL;
@@ -1059,8 +1073,8 @@ const VkTexImage *vk_texture_get(const tex_t *t) {
 }
 
 // Small render targets the CPU reads without NVN's invalidate (vk_texture_write_back_small); small_pending: one may be
-// dirty. wb_limit is the largest target (bytes) that goes back when the CPU waits for a fence: AOC_WB_FENCE_LIMIT,
-// read once. wb_trace: AOC_TRACE=gfx, read together with it.
+// dirty. wb_limit is the largest target (bytes) that goes back when the CPU waits for a fence: ACR_WB_FENCE_LIMIT,
+// read once. wb_trace: ACR_TRACE=gfx, read together with it.
 enum { WB_SMALL_DEFAULT = 64 << 10 };
 static int small_pending;
 static uint64_t wb_limit = WB_SMALL_DEFAULT;
@@ -1069,7 +1083,7 @@ static int wb_cfg_read;
 
 static void wb_cfg_init(void) {
     if (wb_cfg_read) return;
-    int v = cfg_int("AOC_WB_FENCE_LIMIT");
+    int v = cfg_int("ACR_WB_FENCE_LIMIT");
     wb_limit = v < 0 ? 0 : (uint64_t)v;
     wb_trace = (rt_trace & RT_TRACE_GFX) != 0;
     wb_cfg_read = 1;
@@ -1089,7 +1103,7 @@ void vk_texture_gpu_written(const tex_t *t) {
         if (e->pub.mirrored) {
             e->gpu_dirty = 1;
             storage_rewritten(e, 0, &e->gpu_gen);   // CPU writes up to here are older than this render
-            if (wb_exact < 0) wb_exact = cfg_bool("AOC_WB_EXACT");
+            if (wb_exact < 0) wb_exact = cfg_bool("ACR_WB_EXACT");
             if (wb_exact && !e->snap && e->t.L.size <= SNAP_MAX && fills_no_page(e) && !(e->snap = malloc(SNAP_MAX)))
                 rt_fatal("vk: out of memory for a texture's storage copy");
             if (e->snap) memcpy(e->snap, (const void *)(uintptr_t)e->pub.addr, e->t.L.size);
@@ -1630,7 +1644,7 @@ void vk_texture_write_back(uint64_t addr, uint64_t size) {
 // storage, unless the CPU rewrote it since. Larger targets still go back on an invalidate, memcpy or ReadTexels.
 int vk_texture_small_dirty(void) { return __atomic_load_n(&small_pending, __ATOMIC_ACQUIRE); }
 
-// AOC_TRACE=gfx: a dirty target the fence write-back leaves alone because it is over the limit (what a CPU read
+// ACR_TRACE=gfx: a dirty target the fence write-back leaves alone because it is over the limit (what a CPU read
 // after the wait would miss), or sends back although it is over the default limit (what a raised limit changed). One
 // line per target address and outcome; the table is small and a full one stops logging.
 static void wb_note(const Tex *e, int skipped) {
@@ -1709,7 +1723,7 @@ static VkCompareOp compare_op(uint32_t f) {
     }
 }
 
-static struct { int init, mirror_clamp_edge, minmax, border_no_format; float aniso; } sf;   // aniso: AOC_ANISO, 0 = the game's
+static struct { int init, mirror_clamp_edge, minmax, border_no_format; float aniso; } sf;   // aniso: ACR_ANISO, 0 = the game's
 
 static void sampler_features(VkCtx *c) {
     if (sf.init) return;
@@ -1721,7 +1735,7 @@ static void sampler_features(VkCtx *c) {
     sf.mirror_clamp_edge = f12.samplerMirrorClampToEdge;
     sf.minmax = f12.samplerFilterMinmax;
     sf.border_no_format = c->has_custom_border_color && cbf.customBorderColors && cbf.customBorderColorWithoutFormat;
-    const char *an = cfg_value("AOC_ANISO");
+    const char *an = cfg_value("ACR_ANISO");
     sf.aniso = strcmp(an, "game") ? (float)atoi(an) : 0;
     rt_log("vk: anisotropic filtering: %s", sf.aniso > 1 ? an : "the game's");
     sf.init = 1;
@@ -1774,7 +1788,7 @@ static VkSampler make_sampler(VkCtx *c, const samp_par *d) {
         }
     }
     si.mipLodBias = fmaxf(-lim, fminf(lim, bias));
-    // AOC_ANISO raises the level for filtered, mipmapped colour samplers that repeat on U and V: the surface textures,
+    // ACR_ANISO raises the level for filtered, mipmapped colour samplers that repeat on U and V: the surface textures,
     // which tile, so ground and walls seen at a shallow angle stay sharp into the distance. Depth-compare (shadow)
     // samplers, nearest or unmipmapped ones (data maps, LUTs) and clamped ones keep the game's level: clamped samplers
     // read screen-sized buffers, whose coordinates can stretch steeply at an object's edge, where anisotropic taps reach
@@ -1794,7 +1808,7 @@ static VkSampler make_sampler(VkCtx *c, const samp_par *d) {
         si.compareEnable = VK_TRUE;
         si.compareOp = compare_op(d->cmp_func);
         // A depth-compare sampler set to nearest returns 0 or 1 per tap, and the game's shaders smooth shadow edges by
-        // a few taps spaced for its own shadow map texels. With AOC_SHADOW_SCALE those taps cover a fraction of the
+        // a few taps spaced for its own shadow map texels. With ACR_SHADOW_SCALE those taps cover a fraction of the
         // area and the edges turn hard and stepped; linear filtering makes every tap a 2x2 PCF instead.
         if (shadow_scale() > 1) si.magFilter = si.minFilter = VK_FILTER_LINEAR;
     }

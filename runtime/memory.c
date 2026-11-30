@@ -24,7 +24,7 @@
 #define STACK_OFF 0x10000000ull
 #define STACK_SIZE 0x10000000ull
 #define HEAP_OFF (STACK_OFF + STACK_SIZE + 0x10000000ull)
-#define HEAP_CAP (4 * GiB)
+#define HEAP_CAP (4 * GiB)               // the heap region, or the pool rounded up to a GiB when larger (mem_init)
 #define ALIAS_SIZE (64 * GiB)
 #define ALIAS_ALIGN (4 * GiB)
 #define ALIAS_PAGES (ALIAS_SIZE / PAGE)
@@ -199,12 +199,12 @@ static void protect(uint64_t a, uint64_t n, int prot, const char *what) {
 // The process is re-run when a region is taken: Windows places DLLs, heaps and thread stacks at random addresses,
 // and a fresh process gets a fresh layout.
 static void reexec_or_fail(const char *what) {
-    const char *e = cfg_get("AOC_REEXEC");
+    const char *e = cfg_get("ACR_REEXEC");
     int n = e ? atoi(e) : 0;
     if (n >= REEXEC_LIMIT) rt_fatal("memory: %s is not free after %d attempts", what, n);
     char buf[16];
     snprintf(buf, sizeof buf, "%d", n + 1);
-    plat_setenv("AOC_REEXEC", buf);
+    plat_setenv("ACR_REEXEC", buf);
     plat_reexec();
 }
 
@@ -231,20 +231,26 @@ void mem_init(void) {
     plat_mem_fault_hook(thaw_fault);   // before the crash handler
     alias_pages = calloc(ALIAS_PAGES, 1);
     if (!alias_pages) rt_fatal("memory: cannot allocate the alias page map");
-    // aoc.ini is read here, once the address space is claimed and before the first setting: the pool size below
-    // depends on AOC_APP_POOL and on the resolution settings (resolution.c decides them once, on this first call).
+    // settings.ini is read here, once the address space is claimed and before the first setting: the pool size below
+    // depends on ACR_APP_POOL and on the resolution settings (resolution.c decides them once, on this first call).
     cfg_init();
-    const char *pool = cfg_get("AOC_APP_POOL");
+    const char *pool = cfg_get("ACR_APP_POOL");
+    uint64_t size = pool ? strtoull(pool, NULL, 0)
+                         : DEFAULT_POOL + res_heap_extra_bytes() + res_buffer_pool_extra_bytes();   // resolution.c
+    if (!size) rt_fatal("memory: ACR_APP_POOL is 0");
+    // The heap region: 4 GiB, or more when a larger resolution grows the pool past it (resolution.c: 4.3 GiB with a
+    // 3840x2160 output and scene, whose heap the SDK asks for whole), up to the end of the low block.
+    uint64_t region = (size + GiB - 1) & ~(GiB - 1);
+    region = region < HEAP_CAP ? HEAP_CAP : region > LOW_SIZE - HEAP_OFF ? LOW_SIZE - HEAP_OFF : region;
     L = (RtGuestLayout){
         .aslr = {low, RT_ADDRESS_LIMIT - low},
         .stack = {low + STACK_OFF, STACK_SIZE},
-        .heap = {low + HEAP_OFF, HEAP_CAP},
+        .heap = {low + HEAP_OFF, region},
         .alias = {alias, ALIAS_SIZE},
         .kernel = {RT_KERNEL_BASE, RT_KERNEL_SIZE},
         .hostfn = {RT_HOSTFN_BASE, RT_HOSTFN_SIZE},
-        .pool = pool ? strtoull(pool, NULL, 0) : DEFAULT_POOL + res_heap_extra_bytes(),   // resolution.c
+        .pool = size,
     };
-    if (!L.pool) rt_fatal("memory: AOC_APP_POOL is 0");
 }
 
 const RtGuestLayout *mem_layout(void) { return &L; }
@@ -276,7 +282,7 @@ static int inside(uint64_t a, uint64_t n, RtRange r) { return a >= r.base && n <
 // ---- 0x01 SetHeapSize
 uint32_t mem_set_heap_size(uint64_t size, uint64_t *addr) {
     plat_mutex_lock(&lock);
-    if (size > HEAP_CAP || size % 0x200000 || size + image_bytes() > L.pool) {
+    if (size > L.heap.size || size % 0x200000 || size + image_bytes() > L.pool) {
         plat_mutex_unlock(&lock);
         return R_INVALID_STATE;
     }

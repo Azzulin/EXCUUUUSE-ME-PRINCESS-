@@ -12,10 +12,10 @@
 // - A GPU write within the submission (UpdateUniformBuffer, a storage buffer a shader writes, a buffer copy or fill,
 //   an image-to-buffer copy: vk_usnap_drop) drops the copies it touches from then on, so later draws read the result.
 // - The arena goes back to a free list once the submission's fence is done (completion thread).
-// The design follows MacNativeGames' AOC_UBO_SNAPSHOT (games/totk/third_party/d2r_gfx/gfx/nvn/nvn_mtl.m usnap_take,
+// The design follows MacNativeGames' ACR_UBO_SNAPSHOT (games/totk/third_party/d2r_gfx/gfx/nvn/nvn_mtl.m usnap_take,
 // usnap_drop; MIT, Copyright (c) 2026 jhaizhou); the code is ours.
 // The copy is taken where vk_exec_record starts: at the submit call when the replay runs on the submitting thread, later
-// with AOC_REPLAY_ASYNC. AOC_UBO_SNAPSHOT=0 binds live memory as before; =ab alternates (AOC_AB).
+// with ACR_REPLAY_ASYNC. ACR_UBO_SNAPSHOT=0 binds live memory as before; =ab alternates (ACR_AB).
 #include <stdlib.h>
 #include <string.h>
 
@@ -288,6 +288,17 @@ int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferI
     *out = (VkDescriptorBufferInfo){U.arena->buf, off, n};
     U.hits++;
     return 1;
+}
+
+// The bytes the snapshot holds for [addr, addr+n): guest memory as of the submit call, for the CPU (vk_dlaa.c reads the
+// scene camera from them). NULL when the range is not in this submission's snapshot or was dropped.
+const void *vk_usnap_bytes(uint64_t addr, uint64_t n) {
+    if (!U.on || !n) return NULL;
+    int i = first_above(addr);
+    if (i >= U.nreg) return NULL;
+    const Reg *r = &U.reg[i];
+    if (r->dropped || addr < r->lo || addr + n > r->hi) return NULL;
+    return U.arena->map + r->off + (addr - r->lo);
 }
 
 void vk_usnap_drop(uint64_t addr, uint64_t n) {

@@ -1,42 +1,428 @@
-# Patches de código do AoC 1.3.0 (recomp/patches.py). Por enquanto só os spin waits: laços que só outra thread
-# encerra, achados por tools/spin_waits.py nos três módulos do nosso ExeFS (build IDs de tools/data/known-builds.json).
-# O gerador manda as arestas de volta desses laços por rt_spin_gate (runtime/kernel.c). Sem eles o clang pode içar a
-# leitura do laço e virar um "jmp $" (visto no Astral Chain). Regenerar com:
+# Code patches of Age of Calamity 1.3.0 (recomp/patches.py). Spin waits: loops that only another thread ends, found by
+# tools/spin_waits.py in the three modules of our ExeFS (build IDs in tools/data/known-builds.json). The generator sends
+# the back edges of these loops through rt_spin_gate (runtime/kernel.c). Without them clang can hoist the loop's load
+# and turn it into a "jmp $" (seen in Astral Chain). Regenerate with:
 #   python3 tools/spin_waits.py --exefs build/v130/exefs
-# Resolução do jogo (runtime/resolution.c). nnMain monta a configuração do dispositivo KTGL na pilha e a entrega a
-# main+0x17c34f0 uma vez: {1920, 1080, 3, 9, 5, intervalo 2, 9, 1920, 1080, ...}; logo depois grava 1440x810 (a cena 3D)
-# em [x20+0x368]. Os dois pares passam a ser lidos da página de patches: +32 a saída e +40 a cena, largura nos 32 bits
-# baixos e altura nos altos, como as constantes do jogo. Bytes originais conferidos no nosso dump (build IDs de
+# Game resolution (runtime/resolution.c). nnMain builds the KTGL device config on the stack and hands it to
+# main+0x17c34f0 once: {1920, 1080, 3, 9, 5, interval 2, 9, 1920, 1080, ...}; right after, it writes 1440x810 (the 3D
+# scene) to [x20+0x368]. Both pairs are now read from the patch page: +32 the output and +40 the scene, width in the low
+# 32 bits and height in the high ones, like the game's constants. Original bytes checked in our dump (build IDs in
 # tools/data/known-builds.json).
-set  output AOC_PATCH_OUTPUT 0
-set  scene  AOC_PATCH_SCENE  0
+set  output ACR_PATCH_OUTPUT 0
+set  scene  ACR_PATCH_SCENE  0
 site output main 8d9490 d280f008 @page:x8 f9401108   # mov x8,#0x780 -> adrp x8,page ; ldr x8,[x8,#32]
 site output main 8d9498 f2c08708 d503201f            # movk x8,#0x438,lsl #32 -> nop
+# The window's images (the device setup main+0x17c34f0): the config's size when the device's byte [x20+0x2a32] is clear,
+# a fixed 1920x1080 when it is set, as it is here. With an output above 1920x1080 the game drew its picture into them
+# at that size and the screen showed its top left corner. Both constants now come from page +120 (width) and +124
+# (height): the output when it is larger, else the game's 1920x1080.
+site output main 17c3770 32190fea @page:x10 b940794a   # mov w10,#0x780 -> adrp x10,page ; ldr w10,[x10,#120]
+site output main 17c3784 5280870b @page:x11 b9407d6b   # mov w11,#0x438 -> adrp x11,page ; ldr w11,[x11,#124]
 site scene  main 8d94d0 d280b408 @page:x8 f9401508   # mov x8,#0x5a0 -> adrp x8,page ; ldr x8,[x8,#40]
 site scene  main 8d94d4 f2c06548 d503201f            # movk x8,#0x32a,lsl #32 -> nop
-# Desenho 2D no alvo de saída (minimapa e marcadores, máscaras, a imagem da cena). Os quads da UI 2D estão em unidades
-# de layout de 1920x1080, e o KTGL monta a projeção 2D com o tamanho do alvo ([alvo+0x78]): 2/largura. Com a saída em
-# 1280x720 os marcadores do minimapa (um draw do programa 14, pontos de 6,4 unidades em (1551..1839, 721..1044))
-# caíam em x = 1,42 do NDC, fora da tela (medido 2026-11-12). Onde o KTGL lê esse tamanho para a projeção (quatro
-# cópias da mesma conta e a função que define o alvo) e para os quads de tela cheia (main+0x161a45c; a imagem da cena, logo abaixo),
-# ele passa a ler 1920x1080 quando o alvo tem o tamanho de saída (página +32) e o tamanho real nos outros alvos: a
-# projeção fica constante no frame (o bloco de uniformes dela é compartilhado entre draws; mudar a escala do contexto
-# no meio do frame encolhia a cena) e o quad de tela cheia cobre o alvo. Sem desvio e sem flags (NEON): d16 = alvo,
-# d17 = saída, d18 = layout (página +104), d19 = cmeq ? layout : alvo; x17 e v16..v19 são temporários ali.
-site output main 17def58 2d4f0901 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204261 5e0c0662   # ldp s1,s2,[x8,#0x78] -> par virtual
+# The game's GPU memory (runtime/resolution.c, a scene larger than the game's). nnMain sets aside one heap for its three
+# NVN memory pools, a fixed 0x72204008 bytes (main+0x8ad378: the size goes to [main+0x2b5f550], the heap to
+# [main+0x2b5f4d8]); main+0x8b00c0 then cuts the pools from it with the sizes of the heap configuration built at
+# main+0x8aec40: 215 MiB (flags 0x22), the 1510 MiB texture pool (0xa2, main+0x8aecf8) and 101 MiB of shaders (0x62).
+# The pools fill that heap to the page. A larger scene filled the texture pool and the first story cutscene waited for
+# memory forever at 125 and 140 %; growing the pool alone made nnMain stop at start (the heap could not hold it). Both
+# sizes now come from the patch page: +112 the texture pool's, +116 the heap's, grown by the same amount. The 215 MiB
+# pool (GPU buffers) ran out from a 3360x1890 scene on: the movie player got a null buffer on loading a save
+# (main+0x151daf4 -> main+0x17bf930). Its size comes from +128, and the heap grows by its growth too.
+set  texpool ACR_PATCH_TEXPOOL 0
+site texpool main 8ad37c 72ae4401 @page:x1 b9407421   # movk w1,#0x7220,lsl #16 -> adrp x1,page ; ldr w1,[x1,#116]
+site texpool main 8aece8 52a1ae0b @page:x11 b940816b  # mov w11,#0xd700000 -> adrp x11,page ; ldr w11,[x11,#128]
+site texpool main 8aecf8 52abcc0b @page:x11 b940716b  # mov w11,#0x5e600000 -> adrp x11,page ; ldr w11,[x11,#112]
+# 2D drawing on the output target (minimap and markers, masks, the scene picture). The 2D UI quads are in 1920x1080
+# layout units, and the KTGL builds the 2D projection from the target size ([target+0x78]): 2/width. With the output at
+# 1280x720 the minimap markers (one draw of program 14, 6.4-unit points at (1551..1839, 721..1044)) landed at
+# x = 1.42 in NDC, off screen (measured 2026-11-12). Where the KTGL reads that size for the projection (four copies of
+# the same sum and the function that sets the target) and for the full-screen quads (main+0x161a45c; the scene picture,
+# just below), it now reads 1920x1080 when the target has the output size (page +32) and the real size on the other
+# targets: the projection stays constant through the frame (its uniform block is shared between draws; changing the
+# context scale mid-frame shrank the scene) and the full-screen quad covers the target. No branch and no flags (NEON):
+# d16 = target, d17 = output, d18 = layout (page +104), d19 = cmeq ? layout : target; x17 and v16..v19 are scratch there.
+site output main 17def58 2d4f0901 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204261 5e0c0662   # ldp s1,s2,[x8,#0x78] -> virtual pair
 site output main 17df7c8 2d4f0901 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204261 5e0c0662
 site output main 17e103c 2d4f0901 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204261 5e0c0662
 site output main 17e1e58 2d4f0901 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204261 5e0c0662
-site output main 17dfebc 1e2202c1 fd400290 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 5e21da61            # scvtf s1,w22 -> par de [x20] ; scvtf s1,s19
+site output main 17dfebc 1e2202c1 fd400290 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 5e21da61            # scvtf s1,w22 -> pair of [x20] ; scvtf s1,s19
 site output main 17dfed8 1e2202a2 5e0c0662 5e21d842                   # scvtf s2,w21 -> mov s2,v19.s[1] ; scvtf s2,s2
-site output main 161a45c 2d4f2508 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204268 5e0c0669   # quad de tela cheia: ldp s8,s9,[x8,#0x78]
-# A imagem da cena é o quad do renderizador de UI 2D (main+0x161f434, achado por gdb em main+0x17e16c0): o tamanho vem
-# de [objeto+0x58] (inteiros, convertidos logo depois em 0x161f3ec); recebe a mesma escolha.
+site output main 161a45c 2d4f2508 fd403d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e204268 5e0c0669   # full-screen quad: ldp s8,s9,[x8,#0x78]
+# The scene picture is the 2D UI renderer's quad (main+0x161f434, found with gdb at main+0x17e16c0): its size comes
+# from [object+0x58] (integers, converted right after at 0x161f3ec); it gets the same choice.
 site output main 161f394 294b5d18 fd402d10 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e260278 0e0c3e77   # ldp w24,w23,[x8,#0x58]
-# A imagem das cinemáticas e do vídeo de abertura: quad de main+0x151e1ec (chamado de main+0x15fdb78), tamanho num
-# par de inteiros na pilha ([sp], [sp+4]).
-site output main 151e194 b94003e8 fd4003f0 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e260268   # ldr w8,[sp] -> largura virtual
+# The picture of cutscenes and the opening video: quad of main+0x151e1ec (called from main+0x15fdb78), size in a pair
+# of integers on the stack ([sp], [sp+4]).
+site output main 151e194 b94003e8 fd4003f0 @page:x17 fd401231 fd403632 7ef18e13 2e701e53 1e260268   # ldr w8,[sp] -> virtual width
 site output main 151e19c b94007e8 0e0c3e68                            # ldr w8,[sp,#4] -> mov w8,v19.s[1]
+# The held picture (runtime/resolution.c, a scene larger than the output). Loading after "New game", among others, the
+# game copies the last picture into a target of the scene's size every frame, then draws that target back over the
+# output: main+0x161e894 calls main+0x17e1880(ctx, source, uv rect, target, position rect) with one rectangle for both,
+# [sp+0x40] (x0, y0, x1, y1), built from the source's size ([source+0x58], the output's 1920x1080). On a larger target
+# the quad covered its top left 1920x1080 pixels only and the rest kept what the memory held before (the colours of the
+# G-buffer target the game had there): at 150 and 200 % the screen showed an unlit picture of the last scene under the
+# picture in its top left corner (2026-11-21). The position rect is now that rectangle times the target's size over the
+# source's on each axis, at least 1, at [sp+0x50] (free on this path: the other paths of the function write it before
+# reading it), so the copy covers the target as it does at 100 %; a smaller target keeps the game's 1:1 copy. x21 is
+# the target and x22 the source there (the rect's base); v16 and v17 are scratch (no use in the function).
+set  hold   ACR_PATCH_HOLD   0
+site hold   main 161e888 910103e4 fd402eb0 fd402ed1 2e21da10 2e21da31 2e31fe10 0f03f611 0e31f610 6e180610 3dc013f1 4e21da31 6e30de31 4e21aa31 3d8017f1 910143e4   # add x4,sp,#0x40 -> scaled copy at sp+0x50
+# Issue #16: the end of the first mission on a new save crashed in an update worker (main+0xfa01f0 reading
+# 0xfffffffffffff698). Three sibling functions (main+0xfa01f0, +0xfa0770, +0xfa0d70: an on-screen marker of a unit) look
+# up a list for an entry of type 0x59, 0x5a or 0x5b with no end: the list ([[0x700277ca68]+0x111ed8]: count at +0x10,
+# entries at +8, as the game's other walks of it read it, e.g. main+0xf9e7c8) lost that entry during the mission's end,
+# so the walk ran off the list's end. The walk now stops at the count and the function returns without updating
+# the marker (its epilogue). x12 (the end) and x13 are free in these functions.
+set  endlist ACR_PATCH_ENDLIST 1
+site endlist main fa0340 f9400508 f940090c f9400508 8b0c0d0c   # ldr x8,[x8,#8] -> x12 = end ; x8 = first entry
+site endlist main fa0344 14000002 d1002108 14000001            # b 0xfa034c -> sub x8,x8,#8 ; b 0xfa0348 (checked)
+site endlist main fa0348 91002108 91002108 cb08018d b4001dcd   # add x8,x8,#8 ; x13 = end - x8 ; cbz x13, 0xfa0700
+site endlist main fa08cc f9400508 f940090c f9400508 8b0c0d0c
+site endlist main fa08d0 14000002 d1002108 14000001
+site endlist main fa08d4 91002108 91002108 cb08018d b400212d   # cbz x13, 0xfa0cf8
+site endlist main fa0ed4 f9400508 f940090c f9400508 8b0c0d0c
+site endlist main fa0ed8 14000002 d1002108 14000001
+site endlist main fa0edc 91002108 91002108 cb08018d b400212d   # cbz x13, 0xfa1300
+# The same list during a load (seen once at 3440x1440, 2026-11-26: main+0x13c13c0 reading 0x20): a marker's camera
+# (main+0xf9e7c4) looks the list up for the unit it follows and, when the unit is not in it, calls main+0xfa2150 with
+# no unit, which reads through it. The camera now keeps its last view for that frame (the call and the two that set
+# the view are skipped).
+site endlist main f9e850 9100c3e3 9100c3e3 b4000180   # add x3,sp,#0x30 -> the same ; cbz x0, 0xf9e880
+# The 3D cameras' aspect ratio (runtime/resolution.c, an output that is not 16:9). nnMain's graphics set-up stores a
+# fixed 16/9 at [x21+0x1dd8] (main+0x89cb88) and the cameras copy it, next to their near, far and 45 degree field of
+# view (seen in battle: {.., 0.1, 20000, 0.785398, 16/9}). On a 2560x1080 output the picture was the 16:9 view
+# stretched; with 2.37 written into those cameras the view widened (2026-11-24). It now comes from page +136: the
+# output's width over its height.
+set  aspect ACR_PATCH_ASPECT 0
+site aspect main 89cb88 5291c728 @page:x8 b9408908   # mov w8,#0x8e39 -> adrp x8,page ; ldr w8,[x8,#136]
+site aspect main 89cb8c 72a7fc68 d503201f            # movk w8,#0x3fe3,lsl #16 -> nop
+# The UI on such an output keeps its 1920x1080 layout, centred: page +200 holds {k, -k, 1, -1, margin, 1920,
+# 2*margin/1920, max(width, 1920)}, k = 1920 over the layout's width (the output's shape at 1080 units high) and the
+# margin half the rest. A layout of the output's shape (the panes anchored to its edges) put the HUD at the screen's
+# far sides and broke the pause menu's markers, which the game places in 1920x1080 (2026-11-25).
+# The 2D projection: its x scale and offset come from page +200 on a target of the output's size, +208 elsewhere.
+site aspect main 17def90 d2b7f00a @page:x10 fd406554 fd406955 7ef18e16 2e751e96 1e360800 0e0c3eca   # 2D projection: x scale and offset from the page
+site aspect main 17df800 d2b7f00a @page:x10 fd406554 fd406955 7ef18e16 2e751e96 1e360800 0e0c3eca   # 2D projection: x scale and offset from the page
+site aspect main 17e1074 d2b7f00a @page:x10 fd406554 fd406955 7ef18e16 2e751e96 1e360800 0e0c3eca   # 2D projection: x scale and offset from the page
+site aspect main 17e1e90 d2b7f00a @page:x10 fd406554 fd406955 7ef18e16 2e751e96 1e360800 0e0c3eca   # 2D projection: x scale and offset from the page
+site aspect main 17dfeec d2b7f00a @page:x10 fd406554 fd406955 7ef18e16 2e751e96 1e360800 0e0c3eca   # 2D projection: x scale and offset from the page
+# Quads drawn from x 0 to 1920 (the layout's full width) reach the output's edges: x' = x * width/1920 - margin.
+site aspect main 17e16c0 fc1c0fe8 @page:x17 fd406e30 bd40e231 2d405434 2d415c36 5ea0da92 5e0c0613 5e33e6d3 0e331e52 0e321e10 0e321e31 1f115294 1e303a94 1f115ad6 1e303ad6 2d005434 2d015c36 2d425434 2d435c36 1f115294 1e303a94 1f115ad6 1e303ad6 2d025434 2d035c36 fc1c0fe8
+# The UI's ortho cameras (main+0x18ac480, and the same builder inlined for the pause menu, main+0x18fdde4) take the
+# output's width where they took 1920.
+site aspect main 18ac480 1e2518c5 @page:x17 bd40de30 bd40e631 5e30e4b2 2eb21e25 1e2518c5   # fmov s5,s6 -> width 1920 -> max(width, 1920)
+site aspect main 18fdde4 1e3a1b9a @page:x8 bd40dd04 bd40e505 5e24e746 2ea61cba 1e3a1b9a   # the same; x8 and s4-s6 are dead here
+# UI panes 1920 wide and centred (main+0x18f1fa8, the 4 vertices written) widen to the output: the pause menu's blurred
+# background, a subtitle's shadow, the loading screen's black box. Their u spreads by the same factor (the texels
+# keep their size) only when it is the 1/r crop of a picture as wide as the output (the pause background); every
+# other pane stretches: spread, atlas pieces read past their picture (streaks in the mission menu) and whole textures
+# with a clamp-to-border sampler drew 16:9 wide (the loading screen's box, 2026-11-26). The stride is (x8 - 0x24) / 3, x8 0x9c or 0xa8.
+# A movie keeps its 1920 width: the player draws each frame over a target of the scene's shape, which its pane shows
+# whole, so widened it was the video stretched (the logos at 32:9, 2026-11-27). Its pane is the one named 0x66c038a9
+# (the name's hash at pane+0xc0) drawn by main+0x18d1450 (the return address main+0x18d1978 at [sp+0x98]; that
+# caller's drawer, its x20, at [sp+0x80], the pane at drawer+8); the black pane behind it still widens, so the movie
+# gets black bars. The pause menu's background is a pane of that name too (the 32:9 pause menu lost its sides,
+# 2026-11-27): it has a word 1 at pane+0xd4 (a pointer before it), a movie's pane 0 (logos, prologue). The title screen's haze behind its menu (the pane 0x366fa271, same drawer), a quad from 1080 left of
+# the layout's right edge to that edge, ended at the 16:9 area's right edge with the bare scene beyond (#7): its right
+# vertices move out by the margin (page +216), to the output's edge. Branchless: a pointer that is not that caller's
+# reads the patch page instead.
+site aspect main 18f1fa8 f9400268 @page:x17 d100910c d280006d 9acd098c 8b0c030d 8b0c01ae 8b0c01cf bd40de34 bd40e635 1e341ab5 bd400310 bd4001b1 1e312a12 1e303a33 5e34e673 5ea0da52 0e331e52 f9404fe9 10efce8b cb0b0129 dac01129 d346fd29 cb0903e9 f94043eb 8a09016b 8a290230 aa10016b f940056b 8a09016b aa10016b bd40d57e b940c16b 52944e30 72a6cdf0 4b10016c 5ac0118c 53057d8c 0a09018c 4b0c03ec bd40da3c 1e27019d 0e3d1f9c 52871530 72acd810 4b10016b 5ac0116b 53057d6b 1e2603cc 5ac0118c 53057d8c 0a0c016b 0a09016b 4b0b03eb 1e27017b bd400f13 bd400db1 1e333a33 1e281018 1e380b18 1e380b18 1e2e1011 1e351a31 1e313a73 7eb3ef13 0e7b1e52 1e2e1016 2eb21eb6 1e2e1017 2eb31ed7 bd400f10 bd400db1 1e312a19 1e2c101a 1e3a0b39 bd400310 1e360a10 bd000310 bd400f10 1e393a10 1f176610 bd000f10 bd4001b0 1e360a10 bd0001b0 bd400db0 1e393a10 1f176610 bd000db0 bd4001d0 1e360a10 bd0001d0 bd400dd0 1e393a10 1f176610 bd000dd0 bd4001f0 1e360a10 bd0001f0 bd400df0 1e393a10 1f176610 bd000df0 bd4001b0 1e3c2a10 bd0001b0 bd4001f0 1e3c2a10 bd0001f0 f9400268
+# The pause background's blur clamps its samples to the centred 1920/width of its target (ints at obj+0x1420 over the
+# width at +0x1430): such a rectangle, centred and of that share within 1/64 (the rectangle is in whole texels: 357
+# of 480 at 3440x1440), becomes the whole target, else the blur's sides were streaks.
+site aspect main 18fe60c 394263e9 @page:x10 bd40dd55 bd40e556 1e361ab6 1e223875 1e201ab5 1e363ab5 1e281018 1e380b18 7eb5ef15 1e232857 1e203af7 1e201018 7eb7ef17 0e351ef7 0e771c42 2eb71c03 394263e9
+# Cameras built with 16/9 (main+0x189ea34, main+0x189eaa4 its ortho path) take the output's aspect (page +192 holds
+# 16/9 to compare, +136 the aspect).
+site aspect main 189ea34 bd414e68 bd414e68 @page:x17 bd40c230 bd408a31 5e30e512 2eb21e28   # ldr s8,[x19,#0x14c] -> the output's aspect when it is 16/9
+site aspect main 189eaa4 bd414e61 bd414e61 @page:x17 bd40c230 bd408a31 5e30e432 2eb21e21   # the same, ortho path
+# Markers over units (an enemy's name and gauge, issue #7) sat at half their distance from the centre at 32:9. The game
+# camera's update (main+0xf97270) builds a viewport matrix from its layout size (1920x1080 at +0x2e8): x scale W/2 at
+# +0x1b0, offset W/2 at +0x1e0, and from it the world-to-layout matrix (+0x1f0) the markers are placed with. With the
+# wide projection that maps the screen's edges to 0 and 1920, the 16:9 area's edges; the x scale is now W/2 over k
+# (page +200), so the screen's edges land at the layout's centred 16:9 area widened to the output. x9 and v31 are free.
+site aspect main f976b0 bd01b274 @page:x9 bd40c93f 1e3f1a9f bd01b27f   # str s20,[x19,#0x1b0] -> W/2 / k
+# Frame rates above 60 (runtime/frame_rate.c). The game steps by whole 60 Hz vsyncs: its frame-rate block at
+# main+0x269e150 is {fps, vsyncs per update, fps, fps as a float}, and 159 instructions read the vsyncs (+0x154). 104 of
+# them load it into a float register and convert it (ucvtf / scvtf) in a straight line, without a branch or a branch
+# target between the two: those now read +0x158 and convert it as 16.16 fixed point, so they get the frame's real time
+# in vsyncs (1.5 for a 40 ms frame, 0.5 at 120 fps). +0x158 held the rate again: its one reader (main+0xb08118, a
+# timer stepped by -1/fps) reads +0x150 instead, and the game's two writes there are dropped. The 55 integer readers
+# (frame counters, compares) keep +0x154, which the runtime fills with whole vsyncs that add up to the real time.
+# Found with capstone over the 1.3.0 main; original words checked.
+set  vsync  ACR_PATCH_VSYNC  1
+site vsync main b08118 bd415901 bd415101   # ldr s1,[x8,#0x158] -> [x8,#0x150]: the rate as an integer
+site vsync main 8a35f8 b9015909 d503201f   # str w9,[x8,#0x158] -> nop (the game's rate setter)
+site vsync main fc1630 b901592a d503201f   # str w10,[x9,#0x158] -> nop (its other copy)
+site vsync main 1ba9c bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 1baac 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 1bac8 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 1bad8 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 1eef8 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 1ef04 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 2e6d4 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 2e6e0 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 4af54 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 4af5c 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 534e8 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 534f4 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 66704 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 66710 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 687e4 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 687e8 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 6e5ac bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 6e5b0 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 6e804 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 6e808 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 7a16c bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 7a174 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 7ff4c bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 7ff58 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 862e4 bd415541 bd415941   # ldr [#0x154] -> [#0x158]
+site vsync main 862ec 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 91b08 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 91b10 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 99800 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 99808 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main a1af8 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main a1b00 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main a1b2c bd415522 bd415922   # ldr [#0x154] -> [#0x158]
+site vsync main a1b30 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main a6a7c bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main a6a84 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main a70ec bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main a70f4 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main c5674 b9415529 b9415929   # ldr [#0x154] -> [#0x158]
+site vsync main c5678 1e230120 1e03c120   # ucvtf -> fixed point 16.16
+site vsync main ebc30 bd415522 bd415922   # ldr [#0x154] -> [#0x158]
+site vsync main ebc38 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 11fc24 bd415542 bd415942   # ldr [#0x154] -> [#0x158]
+site vsync main 11fc28 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 1214cc bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 1214d0 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 122104 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 122108 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 122ce4 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 122ce8 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 124458 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 124464 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b4c0 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b4c4 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b590 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b594 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b6e4 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b6e8 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b840 bd415543 bd415943   # ldr [#0x154] -> [#0x158]
+site vsync main 12b848 7e21d863 7f30e463   # ucvtf -> fixed point 16.16
+site vsync main 12b8e0 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b8f0 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b930 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b934 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b998 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b99c 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12b9d0 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12b9d4 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12ba14 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12ba18 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12ba60 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12ba64 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12baac bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bab0 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12baf8 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bafc 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bb44 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bb48 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bb8c bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bb90 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bbd4 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bbd8 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bc1c bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bc20 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bd04 bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 12bd0c 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 12bd64 bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 12bd6c 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 12bdc8 bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 12bdd0 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 12be30 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12be34 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12be70 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12be74 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bea8 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12beac 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bee0 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bee4 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bf18 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bf1c 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12bf50 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12bf54 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12c04c bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 12c054 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 12c1c0 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12c1c4 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12c204 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 12c208 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 12c250 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 12c254 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 12c270 bd415680 bd415a80   # ldr [#0x154] -> [#0x158]
+site vsync main 12c27c 7e21d801 7f30e401   # ucvtf -> fixed point 16.16
+site vsync main 12c28c bd415680 bd415a80   # ldr [#0x154] -> [#0x158]
+site vsync main 12c298 7e21d801 7f30e401   # ucvtf -> fixed point 16.16
+site vsync main 12c2a8 bd415680 bd415a80   # ldr [#0x154] -> [#0x158]
+site vsync main 12c2b4 7e21d801 7f30e401   # ucvtf -> fixed point 16.16
+site vsync main 12c2c4 bd415680 bd415a80   # ldr [#0x154] -> [#0x158]
+site vsync main 12c2d0 7e21d801 7f30e401   # ucvtf -> fixed point 16.16
+site vsync main 130ddc bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 130de0 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 130e40 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 130e44 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 13d670 bd415680 bd415a80   # ldr [#0x154] -> [#0x158]
+site vsync main 13d674 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 141b60 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 141b68 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 147804 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 14781c 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 14ca20 bd415722 bd415b22   # ldr [#0x154] -> [#0x158]
+site vsync main 14ca28 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 14ee50 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 14ee54 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 153b74 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 153b78 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 15ec94 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 15ec98 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 15ecbc bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 15ecc0 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 15ed94 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 15ed9c 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1625cc bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 1625d8 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 163d24 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 163d28 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 16cf94 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 16cf9c 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 16de10 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 16de18 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 16fdb8 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 16fdc4 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 16fe10 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 16fe14 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 18f094 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 18f09c 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 19eb10 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 19eb18 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 19f33c bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 19f350 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 1a227c bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 1a2280 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 1a22c0 bd415502 bd415902   # ldr [#0x154] -> [#0x158]
+site vsync main 1a22c4 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 1a22fc bd415520 bd415920   # ldr [#0x154] -> [#0x158]
+site vsync main 1a2304 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 1a2d04 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 1a2d10 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1a2d64 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 1a2d70 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1a2dc4 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 1a2dcc 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1ac870 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 1ac880 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1ad5f4 bd415542 bd415942   # ldr [#0x154] -> [#0x158]
+site vsync main 1ad5f8 7e21d842 7f30e442   # ucvtf -> fixed point 16.16
+site vsync main 1b0434 bd415520 bd415920   # ldr [#0x154] -> [#0x158]
+site vsync main 1b043c 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 1b59ec bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 1b59f0 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1c4338 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 1c4340 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 1de6d4 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 1de6d8 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 71a268 bd415520 bd415920   # ldr [#0x154] -> [#0x158]
+site vsync main 71a270 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 71a2a0 bd415520 bd415920   # ldr [#0x154] -> [#0x158]
+site vsync main 71a2a8 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 71c6cc bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 71c6d4 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 71c8b8 bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 71c8c4 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 71cc70 bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 71cc78 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 787fc8 bd415521 bd415921   # ldr [#0x154] -> [#0x158]
+site vsync main 787fcc 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 85924c bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 859260 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 85dd24 bd415540 bd415940   # ldr [#0x154] -> [#0x158]
+site vsync main 85dd38 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 86a420 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main 86a428 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main 86d044 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 86d04c 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main 8c28c4 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main 8c28cc 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+site vsync main f9b418 bd415500 bd415900   # ldr [#0x154] -> [#0x158]
+site vsync main f9b420 7e21d800 7f30e400   # ucvtf -> fixed point 16.16
+site vsync main fa5d90 bd415501 bd415901   # ldr [#0x154] -> [#0x158]
+site vsync main fa5da4 7e21d821 7f30e421   # ucvtf -> fixed point 16.16
+# The camera timelines (main+0xf9d000..0xfa2100) fire their events when the timer at +0x268 EQUALS a key (fcmp ; b.ne). It
+# steps by whole vsyncs at 30 and 60 fps, so it lands on every key; by a fraction above 60 it stepped over them, and the
+# title's Continue and the take-off at the start of a mission never ended (issue #10). Each compare is now a crossing
+# test, t - step < key <= t, with the step last added to the timer (main+0xfa2970 keeps it at page +8). x17, s30 and s31 are
+# free at these sites (no read of either before their next write).
+site vsync main f9e350 1e212000 @page:x17 bd400a3f 1e3f381f 7ebfe43f 7e21e41e 0e3e1fff 1e2603f1 1e212000   # w17 = t - step < key <= t
+site vsync main f9e354 54000201 34000211   # b.ne -> cbz w17: not crossed
+site vsync main f9eb60 1e212000 @page:x17 bd400a3f 1e3f381f 7ebfe43f 7e21e41e 0e3e1fff 1e2603f1 1e212000   # w17 = t - step < key <= t
+site vsync main f9eb64 540003a1 340003b1   # b.ne -> cbz w17: not crossed
+site vsync main f9f790 1e212000 @page:x17 bd400a3f 1e3f381f 7ebfe43f 7e21e41e 0e3e1fff 1e2603f1 1e212000   # w17 = t - step < key <= t
+site vsync main f9f794 54000361 34000371   # b.ne -> cbz w17: not crossed
+site vsync main fa00e4 1e212000 @page:x17 bd400a3f 1e3f381f 7ebfe43f 7e21e41e 0e3e1fff 1e2603f1 1e212000   # w17 = t - step < key <= t
+site vsync main fa00e8 54000201 34000211   # b.ne -> cbz w17: not crossed
+site vsync main fa1e60 1e2a2060 @page:x17 bd400a3f 1e3f387f 7ebfe55f 7e2ae47e 0e3e1fff 1e2603f1 1e2a2060   # w17 = t - step < key <= t
+site vsync main fa1e64 54000101 34000111   # b.ne -> cbz w17: not crossed
+site vsync main fa1fcc 1e212000 @page:x17 bd400a3f 1e3f381f 7ebfe43f 7e21e41e 0e3e1fff 1e2603f1 1e212000   # w17 = t - step < key <= t
+site vsync main fa1fd0 54000221 34000231   # b.ne -> cbz w17: not crossed
+site vsync main fa2970 bd46e100 bd46e100 @page:x8 bd000900   # ldr s0,[x8,#0x6e0] ; the step added to t, to page +8
+# A rune's timer (main+0x144c98) reads the integer vsyncs twice. Above 60 fps they go 1, 0, 1, 0, written at each present
+# by another thread: the first read saw 1 and passed the "step > 0" test, the second saw 0, and the loop at main+0x144d54
+# then added a step of 0 forever (a frozen game with Stasis). s9 already holds the first read times the rate.
+site vsync main 144d14 1e230842 1e204122   # fmul s2,s2,s3 -> fmov s2,s9: the step tested above
+# A carried object (Magnesis): these five store its velocity as last move / step, and the next update moves it by that
+# velocity without the step (measured: move = velocity at every rate). At 30 fps (step 2) each move is half the last one,
+# which holds the object in front of Link. At 60 (step 1) it kept its whole momentum and flew off (issue #8); above 60 it
+# grew by 1 / step per update until its collision query covered the map and the game froze. The divisor is now 2 at every
+# rate, the game's 30 fps behaviour; 30 fps is unchanged.
+site vsync main 1cc0bc 1e201820 1e2c1000   # fdiv s0,s1,s0 (1 / step) -> fmov s0,#0.5
+site vsync main 1caa90 1e201820 1e2c1000   # same
+site vsync main 1cbfe4 1e201820 1e2c1000   # same
+site vsync main 1cbc28 1e201820 1e2c1000   # same
+site vsync main 1b2218 1e201820 1e2c1000   # same
+# The free cursor (world map, and the other menus that move a pointer with the stick): main+0xce4c00 adds the stick's
+# step ([this+0xb4], [this+0xb8], integers set from the stick by main+0xce71e0) times a speed from the game's parameter
+# table ([param+0x1e0]) to the cursor's position once per update, with no frame time: at 60 fps it crossed the map in
+# 2 s instead of 5 (GitHub issues #1 to #3). Found with runtime/stepscan.c (the stick's readers, then the cursor's
+# writer). The speed is now multiplied by the 30 Hz ratio at page +0 (runtime/frame_rate.c: vsyncs per update / 2),
+# as TotK's patch set cursor. x12 and s4 are scratch there (x12 is loaded again before its next use, s4 unused).
+set  cursor ACR_PATCH_CURSOR 1
+site cursor main ce4fdc bd41e183 bd41e183 @page:x12 bd400184 1e240863   # ldr s3,[x12,#0x1e0] ; *= [page] (fmul s3,s3,s4)
+# Cutscenes (in-engine events): the event manager main+0x857510 steps the event's clock, a count of 30 Hz frames, by one
+# per update (main+0x857d7c: elapsed + 1, main+0x857da0: frames left - 1). The event script (main+0x192a410 runs it)
+# gets that frame and poses the actors, the camera and the dialogue at it (main+0x1646810 -> main+0x1437d10 sets a
+# motion's frame, and its time as frame / 30): at 60 fps the cutscenes ran twice as fast (GitHub issues #1 and #2).
+# Found with runtime/stepscan.c in the opening cutscene of the second story battle: the clock pair stepped +1 and -1
+# per frame at 30 and at 60 fps. The step is now the 30 Hz frames of this update, page +4 (runtime/frame_rate.c: 1 at
+# 30 fps, 0 and 1 in turn at 60), loaded once at the first site and used by both. The game holds the clock the same
+# way while an event waits ([sp+0x28] > 0). x12 is free there (no use of it up to main+0x857f40, after two calls).
+set  event ACR_PATCH_EVENT 1
+site event main 857d7c 1100054a @page:x12 b940058c 0b0c014a   # add w10,w10,#1 -> ldr w12,[page+4] ; add w10,w10,w12
+site event main 857da0 5100054a 4b0c014a                      # sub w10,w10,#1 -> sub w10,w10,w12
+# Dynamic resolution (runtime/resolution.c, ACR_DYNAMIC_RES): each frame main+0x8c3600 picks the cap of the scene's
+# height in the game's 1440x810 units (810, or 720 / 540 by two mode bytes at main+0x277f77d / +0x277f77f) and stores
+# it at main+0x277cb78 (main+0x8c368c), which the scene is drawn at. In a battle (state 3) main+0x8c3684 branches past
+# that store to main+0x8c3c0c, where the game lowers the height when frames run late (byte main+0x277cb8e set) or keeps
+# the last one (clear, as while a battle loads). In a charge across Hyrule Field at 60 fps it went down to 567 (70 %) for
+# a few seconds. The set skips the branch, so the cap is stored every frame. Clearing the four bytes at main+0x277cb8c
+# instead, as the community "Locked" cheats do, held a battle's loading screen forever.
+set  dynres ACR_PATCH_DYNRES 0
+site dynres main 8c3684 54002c40 d503201f   # b.eq main+0x8c3c0c -> nop
+
 # main: 1090 spin waits
 spin main 8de78 8deac   # 6 instructions; loads
 spin main 8e044 8e078   # 6 instructions; loads
@@ -1152,3 +1538,25 @@ spin sdk 33fbe4 33fc14   # 13 instructions; loads
 spin sdk 371f48 372118 372120 372130   # 51 instructions; loads
 spin sdk 3723fc 372530 372540   # 33 instructions; loads
 spin sdk 372548 3725a4 3725b4   # 28 instructions; loads
+
+# Aiming (the bow and the other aimed actions): main+0x12ca20 and main+0x12cdc4 read the aim's step from the left stick
+# (controller slots 0x98, 0xa0) and fall back to the right stick (0xa8, 0xb0) only while the left one rests, so walking
+# stick input moved the aim. The two branches that skip the fallback are removed: only the right stick steers the aim.
+set  aimstick ACR_PATCH_AIMSTICK 1
+site aimstick main 12cd0c 540001e5 d503201f   # b.pl -> nop
+site aimstick main 12cd14 540001a5 d503201f
+site aimstick main 12ce70 540001e5 d503201f
+site aimstick main 12ce78 540001a5 d503201f
+site aimstick main 12cf8c 540001e5 d503201f
+site aimstick main 12cf94 540001a5 d503201f
+# Hit-stop (issue #20, the Flurry Rush). A hit pauses its actor with a modifier object (vtable main+0x263f520, Link's at
+# +0x128): main+0x1403b0 starts it {+8 duration, +0xc speed, +0x18 first-update flag}, and main+0x140e30 multiplies the
+# animation's speed by every active modifier's speed (getter main+0x140410). In the Flurry Rush the stop (speed 0.01)
+# starts at frame 16 of each blow and the blow ends at frame 17. At 30 fps one update steps 2 frames, 15 to 17: the blow
+# ended in the same update, so the stop was never seen. At 60 the update ending at 16 started it, and the last frame
+# then crawled at 0.01, 100 updates (1.7 s) between the second blow and the third. The stop now takes hold once the 30 Hz
+# frame it started in is over: the getter adds the 30 Hz ratio (page +0) to a count at +0x1c (padding, zeroed by the
+# start) and gives 1.0 while the count is below 1. At 30 fps the count is 1 at the first read, so nothing changes.
+set  hitstop ACR_PATCH_HITSTOP 1
+site hitstop main 1403c0 39006008 f9000c08   # strb w8,[x0,#0x18] -> str x8,[x0,#0x18]: the flag, and +0x1c = 0
+site hitstop main 140410 bd400c00 bd400c00 @page:x17 bd401c1e bd40023f 1e3f2bde bd001c1e 1e2e101f 7ebee7fd 2e601ffd 1e2043a0   # speed; count += ratio; 1.0 while count < 1

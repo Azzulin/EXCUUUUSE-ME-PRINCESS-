@@ -43,7 +43,7 @@ _Static_assert(O_EVENT_W < O_SESSION, "handle kinds");
 enum { W_NONE = KERN_WAIT_NONE, W_LOCK = KERN_WAIT_LOCK, W_CONDVAR = KERN_WAIT_CONDVAR, W_ADDRESS = KERN_WAIT_ADDRESS,
        W_SYNC = KERN_WAIT_SYNC };
 
-// Scheduler accounting states (AOC_TRACE=sched).
+// Scheduler accounting states (ACR_TRACE=sched).
 enum { S_OFF, S_RUN, S_CORE, S_HOST, S_SLEEP, S_SYNC, S_CV, S_LOCK, S_ADDR, S_N };
 static const char *const s_name[S_N] = {"off", "run", "core", "host", "sleep", "sync", "cv", "lock", "addr"};
 
@@ -80,7 +80,7 @@ struct RtThread {
     Fiber *fiber;              // current guest fiber, NULL on the thread's own context
     Fiber *leaving;            // fiber just switched away from, released by whoever resumes next
     int exit_pending;          // ExitThread on a fiber: unwind once back on the thread's own context
-    // AOC_TRACE=sched accounting (holding G)
+    // ACR_TRACE=sched accounting (holding G)
     uint32_t tid;              // host thread id
     int st;                    // S_* state since st_since
     uint64_t st_since, st_ns[S_N], nblk, npre, pre_since, cpu_last;
@@ -90,20 +90,22 @@ struct RtThread {
     uint64_t lw_ns, lw_n, lw_max, lg_ns, lg_n, lg_max, sl_n, sl_req, sl_act;   // those latencies; SleepThread asked/took
     uint64_t sp_n, sp_ho, sp_site;   // spin wait passes and core handoffs, the last loop head (the thread writes them)
     uint64_t y_t0, y_last, y_ho;     // yield runs (SleepThread 0/-1/-2): start, last yield, handoffs to worse waiters
+    int kick;                  // this address wait is a game job worker's LightEvent (kern_job_kick, holding G)
+    uint64_t kick_seq;         // its wseq at the last kick pass
     RtThread *target;          // as a core waiter: the owner core_kick asked to give its core up for it (holding G)
-    // AOC_ASYNC_PREEMPT (holding G)
+    // ACR_ASYNC_PREEMPT (holding G)
     PlatIntr *hthr;            // the host thread, for plat_intr_stop / resume; open while it may own a core
     uint64_t ap_rip;           // the interrupted host rip kern_ap_stub returns to
     uint64_t ap_last;          // the last redirect attempt on this owner
     int ap_pending;            // redirected to kern_ap_stub, which has not reached kern_ap_yield yet
-    // AOC_CORE_DIAG (holding G, except dg_host_end, which only the thread itself writes)
+    // ACR_CORE_DIAG (holding G, except dg_host_end, which only the thread itself writes)
     uint64_t dg_since;         // as a waiter: core wait start
     int dg_cls;                // as a waiter: DG_* class at the start of the wait
     uint64_t dg_kick;          // as an owner: the preempt request
     uint64_t dg_host_end;      // as an owner: the return from the host call or SVC it was in at the request
     uint64_t dg_pc, dg_lr;     // as an owner: guest pc and lr at the checkpoint that gave the core up
     int dg_host_kick;          // as an owner: in a host call or SVC at the request
-    uint32_t dg_svc;           // the thread's latest SVC (AOC_CORE_DIAG: what an owner in a host call is in)
+    uint32_t dg_svc;           // the thread's latest SVC (ACR_CORE_DIAG: what an owner in a host call is in)
     struct DgRel { uint64_t kick, host_end, pc, lr; int host, pre, prio; uint32_t h; } dg_rel;   // as a waiter: the
                                                                                                  // owner that released
 };
@@ -122,9 +124,9 @@ static void unlock(void) { plat_mutex_unlock(&G); }
 
 uint64_t kern_now_ns(void) { return plat_now_ns(); }
 
-// ---- AOC_CRIT=<first>-<last frame> with AOC_TRACE=sched: every state change and wake of the guest threads and
-// every present over those frames, written to AOC_CRIT_OUT (default crit.bin) at the last one, for
-// tools/crit_path.py, which walks the chain of waits back from each present (holding G). AOC_CRIT=w<lo>-<hi> takes
+// ---- ACR_CRIT=<first>-<last frame> with ACR_TRACE=sched: every state change and wake of the guest threads and
+// every present over those frames, written to ACR_CRIT_OUT (default crit.bin) at the last one, for
+// tools/crit_path.py, which walks the chain of waits back from each present (holding G). ACR_CRIT=w<lo>-<hi> takes
 // world-clock seconds instead (frame_step_world_us): from the first present at or after lo to the first after hi, so a
 // session covers the same game time at any frame rate.
 typedef struct { uint64_t ts, obj; uint32_t a, b; uint16_t kind, st; uint32_t pad; } CritEv;
@@ -140,7 +142,7 @@ static void crit_add(int kind, uint32_t a, uint32_t b, int st, uint64_t obj, uin
     if (g_crit_n < CRIT_N) g_crit[g_crit_n++] = (CritEv){ts, obj, a, b, (uint16_t)kind, (uint16_t)st, 0};
 }
 
-// ---- AOC_TRACE=sched accounting (holding G)
+// ---- ACR_TRACE=sched accounting (holding G)
 #define RW_N 32
 static RtThread *g_render;                               // the thread that presents (sched trace, core diag)
 typedef struct { int st; uint32_t waker; uint64_t obj, ns; } WaitRec;
@@ -159,49 +161,18 @@ static void wait_add(WaitRec *w, int st, uint64_t obj, uint32_t waker, uint64_t 
         }
 }
 
-// The main thread's time by state since the start, always taken (diag.c writes the split to the performance log once a
-// second): a clock read per state change of one thread. Written under G by acct, read without it.
-static uint64_t g_main_ns[S_N];
-// The same thread's peaks since diag.c last took them: its longest single wait in the queue for a core, how far its
-// latest-waking SleepThread overslept, and the SleepThread calls.
-static uint64_t g_main_core_max, g_main_over_max, g_main_sleeps;
-
-static void peak(uint64_t *p, uint64_t v) {
-    if (v > __atomic_load_n(p, __ATOMIC_RELAXED)) __atomic_store_n(p, v, __ATOMIC_RELAXED);
-}
-
-void kern_main_peaks(uint64_t *core_max_ns, uint64_t *oversleep_max_ns, uint64_t *sleeps) {
-    *core_max_ns = __atomic_exchange_n(&g_main_core_max, 0, __ATOMIC_RELAXED);
-    *oversleep_max_ns = __atomic_exchange_n(&g_main_over_max, 0, __ATOMIC_RELAXED);
-    *sleeps = __atomic_exchange_n(&g_main_sleeps, 0, __ATOMIC_RELAXED);
-}
-
-void kern_main_split(uint64_t out[KERN_SPLIT_N]) {
-    uint64_t v[S_N];
-    for (int i = 0; i < S_N; i++) v[i] = __atomic_load_n(&g_main_ns[i], __ATOMIC_RELAXED);
-    out[KERN_SPLIT_RUN] = v[S_RUN], out[KERN_SPLIT_CORE] = v[S_CORE], out[KERN_SPLIT_HOST] = v[S_HOST];
-    out[KERN_SPLIT_SLEEP] = v[S_SLEEP], out[KERN_SPLIT_WAIT] = v[S_SYNC] + v[S_CV] + v[S_LOCK] + v[S_ADDR];
-}
-
-// Close the current state's interval and enter st. Every thread with AOC_TRACE=sched; the main thread always.
+// Close the current state's interval and enter st.
 static void acct(RtThread *t, int st) {
-    int full = (rt_trace & RT_TRACE_SCHED) != 0;
-    if (!full && !t->is_main) return;
+    if (!(rt_trace & RT_TRACE_SCHED)) return;
     uint64_t now = kern_now_ns();
     if (t->st_since) {
-        if (t->is_main) {
-            __atomic_store_n(&g_main_ns[t->st], g_main_ns[t->st] + (now - t->st_since), __ATOMIC_RELAXED);
-            if (t->st == S_CORE) peak(&g_main_core_max, now - t->st_since);
-        }
-        if (full) {
-            t->st_ns[t->st] += now - t->st_since;
-            if (t->st >= S_HOST && (t == g_render || t->is_main)) {
-                uint32_t waker = t->st == S_HOST || t->st == S_SLEEP ? 0 : t->waker;
-                wait_add(t == g_render ? g_rw : g_mw, t->st, t->wobj, waker, now - t->st_since);
-            }
+        t->st_ns[t->st] += now - t->st_since;
+        if (t->st >= S_HOST && (t == g_render || t->is_main)) {
+            uint32_t waker = t->st == S_HOST || t->st == S_SLEEP ? 0 : t->waker;
+            wait_add(t == g_render ? g_rw : g_mw, t->st, t->wobj, waker, now - t->st_since);
         }
     }
-    if (full && g_crit_on) crit_add(CRIT_STATE, t->handle, t->waker, st, t->wobj, now);
+    if (g_crit_on) crit_add(CRIT_STATE, t->handle, t->waker, st, t->wobj, now);
     t->st = st;
     t->st_since = now;
 }
@@ -327,7 +298,7 @@ static uint32_t block_inner(RtThread *t, int kind, int64_t ns) {
 // which it does at its next SVC or indirect call (kern_checkpoint, rt_dispatch), as Horizon runs the better thread at
 // once; guest code without either keeps the core until it reaches one.
 //
-// free_cores = 1 (AOC_FREE_CORES) turns the gate off, for experiments only: the game does not run that way. A thread
+// free_cores = 1 (ACR_FREE_CORES) turns the gate off, for experiments only: the game does not run that way. A thread
 // that holds no core reports its ideal core to GetCurrentProcessorNumber, so the game's job workers all report core 0
 // and run its per-core code at once: on 1.2.1 two of them add the same per-core NVN control memory, which retires the
 // command handle the other just recorded, and CallCommands finds no recording at start (#212); 1.4.3 corrupts a heap
@@ -341,11 +312,11 @@ static void ap_init(void);
 
 static int cores_enabled(void) {
     if (g_cores_on < 0) {
-        g_cores_on = !cfg_bool("AOC_FREE_CORES");   // "0" keeps the gate, like unset
+        g_cores_on = !cfg_bool("ACR_FREE_CORES");   // "0" keeps the gate, like unset
         if (!g_cores_on)
-            rt_log("kernel: WARNING: free_cores = 1 (AOC_FREE_CORES) turns the virtual core gate off. This is an "
+            rt_log("kernel: WARNING: free_cores = 1 (ACR_FREE_CORES) turns the virtual core gate off. This is an "
                    "experimental mode and the game crashes or hangs in it, usually at start. Set free_cores = 0 in "
-                   "aoc.ini to play");
+                   "settings.ini to play");
         diag_init();
         ap_init();
     }
@@ -355,16 +326,16 @@ static int cores_enabled(void) {
 void kern_free_cores_note(void) {
     if (!g_cores_on)
         rt_log("fatal: free_cores = 1 was on: the game crashes in this experimental mode; set free_cores = 0 in "
-               "aoc.ini before reporting this crash");
+               "settings.ini before reporting this crash");
 }
 
 static int core_allowed(const RtThread *t, int c) { return (int)((t->mask >> c) & 1); }
 
-// ---- asynchronous preemption (AOC_ASYNC_PREEMPT, on unless 0)
+// ---- asynchronous preemption (ACR_ASYNC_PREEMPT, on unless 0)
 // Adapted from MacNativeGames games/totk/runtime/threads.c @ 33e8fa8 (8bf0893, PR #488; MIT, Copyright (c) 2026
 // MacNativeGames contributors): Horizon gives a core to a strictly better thread the moment that thread is ready.
 // Here a better waiter only marks the owner, which gives the core up at its next SVC or indirect call; an owner in a
-// stretch of game code with neither keeps it (AOC_CORE_DIAG: 0.5-1.1 ms of thread-time per frame, waits to 16 ms and
+// stretch of game code with neither keeps it (ACR_CORE_DIAG: 0.5-1.1 ms of thread-time per frame, waits to 16 ms and
 // more). With it on, three parts, all of which MacNativeGames found necessary:
 // - The waiter interrupts the owner (plat_intr_stop) when it has waited AP_FIRST_NS, then every
 //   millisecond: if the owner's host rip is in the lifted modules' code (g_gen_lo..g_gen_hi) and its host depth is 0
@@ -379,11 +350,11 @@ static int core_allowed(const RtThread *t, int c) { return (int)((t->mask >> c) 
 //   (interrupt_flag) is set. Such an owner is not preempted, at a checkpoint either: interrupt_flag is set and the
 //   switch happens at that SVC. Preempting it anyway hung MacNativeGames' game at "Continue" (the lock holder lost its
 //   core to a thread that then spun on that lock).
-// AOC_ASYNC_PREEMPT=0 keeps the old scheduling exactly: raw priorities, no interruption, no disable_count; =2 keeps
+// ACR_ASYNC_PREEMPT=0 keeps the old scheduling exactly: raw priorities, no interruption, no disable_count; =2 keeps
 // inheritance and the preemption disable without interrupting owners.
 #define AP_FIRST_NS 250000ull   // the waiter spins this long before the first interruption (most waits end sooner)
 #define AP_GAP_NS 1000000ull    // and interrupts the same owner at most this often
-static int g_ap = -1, g_ap_int;   // g_ap_int: interrupt owners (AOC_ASYNC_PREEMPT=2: inheritance and disable only)
+static int g_ap = -1, g_ap_int;   // g_ap_int: interrupt owners (ACR_ASYNC_PREEMPT=2: inheritance and disable only)
 static int g_ap_log;              // redirects logged so far (AP_LOG_N)
 #define AP_LOG_N 40
 static uintptr_t g_gen_lo, g_gen_hi;   // host code of the lifted modules: first and last function start
@@ -392,7 +363,7 @@ void kern_ap_stub(void);
 
 static void ap_init(void) {
     if (g_ap >= 0) return;
-    const char *e = cfg_value("AOC_ASYNC_PREEMPT");
+    const char *e = cfg_value("ACR_ASYNC_PREEMPT");
     g_ap = strcmp(e, "0") != 0;
     g_ap_int = g_ap && strcmp(e, "2") != 0;
     if (g_ap) {
@@ -420,7 +391,7 @@ static void ap_init(void) {
         }
     }
     rt_log("kernel: asynchronous preemption of virtual cores %s, priority inheritance and preemption disable %s; lifted "
-           "code exe+%#llx-exe+%#llx", g_ap_int ? "on" : "off", g_ap ? "on (AOC_ASYNC_PREEMPT=0 turns all off)" : "off",
+           "code exe+%#llx-exe+%#llx", g_ap_int ? "on" : "off", g_ap ? "on (ACR_ASYNC_PREEMPT=0 turns all off)" : "off",
            (unsigned long long)(g_gen_lo ? g_gen_lo - plat_exe_base() : 0),
            (unsigned long long)(g_gen_hi ? g_gen_hi - plat_exe_base() : 0));
 }
@@ -436,7 +407,7 @@ static int eff_prio(const RtThread *o) {
     return p;
 }
 
-// The priority the virtual cores go by: raw with AOC_ASYNC_PREEMPT=0, as before.
+// The priority the virtual cores go by: raw with ACR_ASYNC_PREEMPT=0, as before.
 static int prio_of(const RtThread *t) { return g_ap > 0 ? eff_prio(t) : t->prio; }
 
 // TLR+0x100 disable_count, +0x102 interrupt_flag (any thread may read them; the flag is set from outside as the
@@ -674,13 +645,13 @@ static int ap_try(RtThread *w) {
     return r;
 }
 
-// ---- AOC_CORE_DIAG=1: why ready threads wait for a virtual core, and for how long
+// ---- ACR_CORE_DIAG=1: why ready threads wait for a virtual core, and for how long
 // Each core wait is split into classes: the owner asked to give the core up ran game code (DG_GAME, the part an
 // asynchronous preemption would remove), was in a host call or SVC that kept the core (DG_HOST), every owner the waiter
 // may displace was of better or equal priority (DG_EQ: Horizon waits too), or the worse owners were claimed by better
 // waiters (DG_NOCORE). Per 60 presents: time per frame and a wait-length histogram per class, the owners that cost
 // most; a line per present over 25 ms; a line per wait with over 2 ms of DG_GAME (where the owner reached its
-// checkpoint), and one host RIP sample of the owner per such wait (exe RVA, for totk.map).
+// checkpoint), and one host RIP sample of the owner per such wait (exe RVA, for the link map).
 enum { DG_GAME, DG_HOST, DG_EQ, DG_NOCORE, DG_N };
 static const char *const dg_name[DG_N] = {"game", "host", "eq", "nocore"};
 #define DG_NB 8   // wait lengths: < 0.05, 0.25, 1, 2, 4, 8, 16 ms, longer
@@ -701,11 +672,11 @@ static uint64_t g_dg_samples, g_dg_lines, g_sync36, g_sync36_flag;
 
 static void diag_init(void) {
     if (g_diag >= 0) return;
-    const char *e = cfg_get("AOC_CORE_DIAG");
+    const char *e = cfg_get("ACR_CORE_DIAG");
     g_diag = e && *e && strcmp(e, "0");
     if (g_diag) {
         kern_host_track = 1;
-        rt_log("core-diag: on (AOC_CORE_DIAG)");
+        rt_log("core-diag: on (ACR_CORE_DIAG)");
     }
 }
 
@@ -809,7 +780,7 @@ static void dg_sample(RtThread *t) {
 
 // perf_present, every present: a line for a present over 25 ms, the 60-present summary.
 void kern_core_diag_frame(uint64_t frame, uint64_t interval_ns) {
-    if (g_ap > 0 && frame && frame % 600 == 0) {   // AOC_ASYNC_PREEMPT counters since the start
+    if (g_ap > 0 && frame && frame % 600 == 0) {   // ACR_ASYNC_PREEMPT counters since the start
         lock();
         uint64_t v[8] = {g_ap_sent, g_ap_taken, g_ap_host, g_ap_pc, g_ap_deferred, g_ap_fail, g_ap_spin_ok, g_sync36};
         unlock();
@@ -879,15 +850,23 @@ static void core_count(void) {
     if (n > g_held_max) g_held_max = n;
 }
 
-static struct DgRel g_dg_rel;   // AOC_CORE_DIAG: the owner core_put is releasing, for core_grant
+static struct DgRel g_dg_rel;   // ACR_CORE_DIAG: the owner core_put is releasing, for core_grant
 
+// How many application cores t may run on.
+static int core_choices(const RtThread *t) { return __builtin_popcountll(t->mask & ((1u << NCORE) - 1)); }
+
+// The best waiter for core c: priority first; at equal priority the thread with fewer cores to go to (the main thread,
+// pinned to core 0, before the job workers that may run anywhere: in a battle it waited 22 % of its time for core 0
+// while workers held it), then the oldest. Horizon does not order equal priorities across cores either.
 static void core_grant(int c) {
     RtThread *b = NULL, **bp = NULL;
     int bpri = 0;
     for (RtThread **p = &g_core_wait; *p; p = &(*p)->cnext) {
         if (!core_allowed(*p, c)) continue;
         int pr = prio_of(*p);
-        if (!b || pr < bpri || (pr == bpri && (*p)->cseq < b->cseq)) {
+        if (!b || pr < bpri ||
+            (pr == bpri && (core_choices(*p) < core_choices(b) ||
+                            (core_choices(*p) == core_choices(b) && (*p)->cseq < b->cseq)))) {
             b = *p;
             bp = p;
             bpri = pr;
@@ -1017,8 +996,13 @@ static void core_take(RtThread *t) {
     }
     if (!(t->mask & ((1u << NCORE) - 1)))
         rt_fatal("kernel: thread %#x core mask %#llx has no application core", t->handle, (unsigned long long)t->mask);
-    int c = t->core >= 0 && t->core < NCORE && core_allowed(t, t->core) && !g_core_owner[t->core] ? t->core : -1;
-    for (int i = 0; c < 0 && i < NCORE; i++)
+    // a thread that may run on several cores takes core 0, the main thread's only core, last
+    int many = core_choices(t) > 1;
+    int c = t->core >= 0 && t->core < NCORE && core_allowed(t, t->core) && !g_core_owner[t->core] &&
+                    !(many && t->core == 0)
+                ? t->core
+                : -1;
+    for (int i = NCORE - 1; c < 0 && i >= 0; i--)
         if (core_allowed(t, i) && !g_core_owner[i]) c = i;
     if (c >= 0) {
         t->cur_core = c;
@@ -1088,7 +1072,7 @@ int kern_core_away(void) {
     lock();
     core_put(t);
     acct(t, S_HOST);
-    if (rt_trace & RT_TRACE_SCHED)   // the caller as an exe RVA (totk.map)
+    if (rt_trace & RT_TRACE_SCHED)   // the caller as an exe RVA (the link map)
         t->wobj = (uintptr_t)__builtin_return_address(0) - plat_exe_base();
     unlock();
     return 1;
@@ -1110,10 +1094,10 @@ void kern_core_back(int *away) {
 // where a better thread pinned there preempts it; here it holds a virtual core and a host core, and pollers that take a
 // lock on every pass hand its cache line between their host cores so the thread whose item it is rarely gets it
 // (nxnative found this in Breath of the Wild's job queue). Every pass pauses the host core once. A wait is a run of
-// passes through the same loop at most SPIN_GAP_NS apart; once one has lasted AOC_SPIN_HANDOFF_US (default 50) and a
+// passes through the same loop at most SPIN_GAP_NS apart; once one has lasted ACR_SPIN_HANDOFF_US (default 50) and a
 // thread waits for a virtual core, each pass gives the core to the waiter, whatever its priority, yields the host CPU
 // and takes a core again. Shorter waits keep the core: a lock held for a moment would otherwise make the next pass wait
-// for another thread's next SVC (MacNativeGames). AOC_SPIN=0 keeps the core always (the gate's own cost only).
+// for another thread's next SVC (MacNativeGames). ACR_SPIN=0 keeps the core always (the gate's own cost only).
 #define SPIN_GAP_NS 20000ull
 static int g_spin_on = -1;
 static uint64_t g_spin_handoff_ns;
@@ -1122,9 +1106,9 @@ static _Thread_local uint64_t sw_head, sw_t0, sw_last;
 
 static void spin_cfg(void) {
     if (g_spin_on >= 0) return;
-    const char *e = cfg_get("AOC_SPIN_HANDOFF_US");
+    const char *e = cfg_get("ACR_SPIN_HANDOFF_US");
     g_spin_handoff_ns = (uint64_t)(e && *e ? atoll(e) : 50) * 1000;
-    g_spin_on = !(cfg_get("AOC_SPIN") && !cfg_bool("AOC_SPIN"));
+    g_spin_on = !(cfg_get("ACR_SPIN") && !cfg_bool("ACR_SPIN"));
 }
 
 void rt_spin_gate(Cpu *c, uint64_t head) {
@@ -1224,18 +1208,18 @@ void kern_core_stats_reset(void) {
     unlock();
 }
 
-// AOC_TRACE=sched: every 120 presents, the time split of the busiest threads (running, waiting for a core, host
+// ACR_TRACE=sched: every 120 presents, the time split of the busiest threads (running, waiting for a core, host
 // calls) and of the render thread, the render and the main thread's longest waits by object and by the thread whose
 // signal ended them, and the preemption latency.
 #define REP_N 8
-// At each present (holding G): starts recording at AOC_CRIT's first frame, stops and writes the file at its last.
+// At each present (holding G): starts recording at ACR_CRIT's first frame, stops and writes the file at its last.
 // File: "CRIT", thread count, event count (u32 each); per thread handle, priority, flags (1 main, 2 presents), host
 // tid (u32 each); then the CritEv records.
 static void crit_frame(RtThread *self, uint64_t frame) {
     static int parsed;
     if (!parsed) {
         parsed = 1;
-        const char *e = cfg_get("AOC_CRIT");
+        const char *e = cfg_get("ACR_CRIT");
         unsigned long long lo, hi;
         double wl, wh;
         if (e && e[0] == 'w' && sscanf(e + 1, "%lf-%lf", &wl, &wh) == 2 && wl >= 0 && wl < wh &&
@@ -1262,7 +1246,7 @@ static void crit_frame(RtThread *self, uint64_t frame) {
     crit_add(CRIT_FRAME, self ? self->handle : 0, 0, 0, frame, kern_now_ns());
     if (frame < g_crit_hi) return;
     g_crit_on = 0;
-    const char *path = cfg_get("AOC_CRIT_OUT");
+    const char *path = cfg_get("ACR_CRIT_OUT");
     FILE *f = fopen(path && *path ? path : "crit.bin", "wb");
     if (!f) {
         rt_log("crit: cannot write %s", path && *path ? path : "crit.bin");
@@ -1416,6 +1400,62 @@ static inline int cas32(uint64_t a, uint32_t *exp, uint32_t v) {
     return __atomic_compare_exchange_n((uint32_t *)(uintptr_t)a, exp, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 }
 
+// SignalToAddress (holding G): type 0 wake, 1 increment if equal, 2 if equal modify by the number of waiters.
+static uint32_t arb_signal(uint64_t addr, int type, int32_t val, int cnt) {
+    int nw = 0;
+    for (RtThread *w = g_wait; w; w = w->next) nw += w->wkind == W_ADDRESS && w->waddr == addr;
+    if (type != 0) {
+        int32_t nv = val + 1;
+        if (type == 2) {
+            if (cnt <= 0) nv = nw > 0 ? val - 1 : val + 1;
+            else nv = nw == 0 ? val + 1 : nw <= cnt ? val - 1 : val;
+        }
+        uint32_t e = (uint32_t)val;
+        if (!cas32(addr, &e, (uint32_t)nv)) return R_BAD_STATE;
+    }
+    for (int n = 0; cnt <= 0 || n < cnt; n++) {
+        RtThread *w = pick(W_ADDRESS, addr);
+        if (!w) break;
+        wake(w, 0);
+    }
+    return R_OK;
+}
+
+// Lost wake in the game's job system (1.3.0). A worker (main+0x104b520) looks for a job (main+0x1049dc0), finds none,
+// then sets its sleeping bit ([worker+0x1e4] bit 0) and waits on its LightEvent ([worker+0x1d8]); a pusher
+// (main+0x10493f0, main+0x104a7c0) signals only workers whose bit is set. A job pushed between the look and the bit
+// stays queued with every worker asleep, and a load waiting on it never ends (an endless loading screen, 2026-11-24).
+// Waits from the worker loop and the job scheduler (main+0x104b2a4) are flagged; one asleep through a whole kick (kern_job_kick)
+// period gets the signal a pusher sends (SignalLightEvent: SignalToAddress type 2, value 1, count 1). With no job it
+// finds none and sleeps again.
+static int job_wait_site(uint64_t ra) {
+    return ra == 0x7000000000ull + 0x104b5b4 || ra == 0x7000000000ull + 0x104b2a4;
+}
+
+#define JOB_KICK_NS 250000000ull
+static uint64_t g_kick_ns, g_kicks;
+
+void kern_job_kick(void) {
+    uint64_t now = kern_now_ns();
+    if (now - g_kick_ns < JOB_KICK_NS) return;
+    g_kick_ns = now;
+    lock();
+    for (;;) {   // wake() unlinks the thread: look again from the start after each
+        RtThread *k = NULL;
+        for (RtThread *t = g_wait; t && !k; t = t->next) {
+            if (t->wkind != W_ADDRESS || !t->kick) continue;
+            if (t->kick_seq == t->wseq) k = t;   // the same wait as at the last pass
+            else t->kick_seq = t->wseq;
+        }
+        if (!k) break;
+        k->kick = 0;
+        if (arb_signal(k->waddr, 2, 1, 1) == R_OK && ++g_kicks <= 3)
+            rt_log("kernel: job worker %#x woken after sleeping through %llu ms (%llu so far)", k->handle,
+                   (unsigned long long)(JOB_KICK_NS / 1000000), (unsigned long long)g_kicks);
+    }
+    unlock();
+}
+
 // Release the lock at addr: hand it to the best waiter, or clear it.
 static void lock_handoff(uint64_t addr) {
     RtThread *w = pick(W_LOCK, addr);
@@ -1519,7 +1559,7 @@ static void thread_finish(RtThread *t) {
 // register is offset, and the landing code then reads its locals through the wrong base.)
 static __attribute__((noreturn)) void exit_now(RtThread *t) { plat_jmp_go(&t->exit_jmp); }
 
-// The calling host thread, for ap_try (AOC_ASYNC_PREEMPT) and dg_sample (AOC_CORE_DIAG).
+// The calling host thread, for ap_try (ACR_ASYNC_PREEMPT) and dg_sample (ACR_CORE_DIAG).
 static PlatIntr *ap_open_self(void) {
     if (!cores_enabled() || (!g_ap_int && g_diag <= 0)) return NULL;
     PlatIntr *h = plat_intr_self();
@@ -1760,10 +1800,6 @@ int kern_svc(Cpu *c, uint32_t imm) {
             t->sl_n++;
             t->sl_req += (uint64_t)ns;
             t->sl_act += took;
-            if (t->is_main) {
-                if (took > (uint64_t)ns) peak(&g_main_over_max, took - (uint64_t)ns);
-                __atomic_store_n(&g_main_sleeps, g_main_sleeps + 1, __ATOMIC_RELAXED);
-            }
             core_take(t);
             unlock();
             return 1;
@@ -1956,6 +1992,8 @@ int kern_svc(Cpu *c, uint32_t imm) {
         else {
             t->waddr = addr;
             t->wobj = addr;
+            // WaitLightEvent (sdk+0xcac50) keeps its frame in x29; [x29+8] is where it returns to in the game
+            t->kick = type == 2 && val == 1 && x[29] && job_wait_site(LD64(x[29] + 8));
             r = block(t, W_ADDRESS, (int64_t)x[3]);
         }
         unlock();
@@ -1964,32 +2002,13 @@ int kern_svc(Cpu *c, uint32_t imm) {
     }
     case 0x35: {   // SignalToAddress(x0 address, w1 type, w2 value, w3 count): 0 wake, 1 increment if equal,
                    // 2 if equal modify by the number of waiters
-        uint64_t addr = x[0];
-        int type = (int)x[1], cnt = (int)x[3];
-        int32_t val = (int32_t)x[2];
+        int type = (int)x[1];
         if (type < 0 || type > 2) {
             x[0] = R_INVALID_ENUM;
             return 1;
         }
         lock();
-        int nw = 0;
-        for (RtThread *w = g_wait; w; w = w->next) nw += w->wkind == W_ADDRESS && w->waddr == addr;
-        uint32_t r = R_OK;
-        if (type != 0) {
-            int32_t nv = val + 1;
-            if (type == 2) {
-                if (cnt <= 0) nv = nw > 0 ? val - 1 : val + 1;
-                else nv = nw == 0 ? val + 1 : nw <= cnt ? val - 1 : val;
-            }
-            uint32_t e = (uint32_t)val;
-            if (!cas32(addr, &e, (uint32_t)nv)) r = R_BAD_STATE;
-        }
-        if (!r)
-            for (int n = 0; cnt <= 0 || n < cnt; n++) {
-                RtThread *w = pick(W_ADDRESS, addr);
-                if (!w) break;
-                wake(w, 0);
-            }
+        uint32_t r = arb_signal(x[0], type, (int32_t)x[2], (int)x[3]);
         unlock();
         x[0] = r;
         return 1;
@@ -2348,7 +2367,7 @@ HOST_OVERRIDE(KERN_SYM_FINALIZE_FIBER, kern_fiber_finalize);
 HOST_OVERRIDE(KERN_SYM_SWITCH_TO_FIBER, kern_fiber_switch);
 HOST_OVERRIDE(KERN_SYM_GET_CURRENT_FIBER, kern_fiber_current);
 
-// ---- thread report for the state recorder (diag.c): no present for AOC_HANG_SECS, a black picture or F8. The present
+// ---- thread report for the state recorder (diag.c): no present for ACR_HANG_SECS, a black picture or F8. The present
 // (nvn_api_obj.c nvnQueuePresentTexture) stamps the time and starts the recorder's thread. The report logs every guest
 // thread: wait kind and object (with the lock or arbiter word), the virtual core it holds and its affinity mask, host
 // call depth, its last spin-wait site, the guest pc/lr/sp of its current context and its guest call chain (the frame
@@ -2385,8 +2404,33 @@ static void guest_chain(const RtThread *t, const Cpu *c, const char *tag) {
     if (frames) rt_log("%s:    called from %s", tag, line);
 }
 
+// A guest word, or ~0u when the address is not readable guest memory.
+static uint32_t diag_word(uint64_t a) {
+    RtMemoryInfo mi;
+    if (mem_query(a, &mi) || !(mi.perm & 1) || a + 4 > mi.base + mi.size) return ~0u;
+    return LD32(a);
+}
+
+// The game's frame pacer (main+0x166d9a0): it sleeps until freq / [x19+0x30] ticks have passed, so a small value there
+// stalls everything that waits for its job (a hang at 60 fps, 2026-11-20). SleepThread keeps x19/x27 as the pacer left them.
+static void pacer_report(const Cpu *c, const char *tag) {
+    uint64_t lr = c->x[30] - 0x7000000000ull;
+    if (lr < 0x166d9a0 || lr >= 0x166de00) return;
+    uint64_t x19 = c->x[19], x27 = c->x[27];
+    rt_log("%s:    frame pacer: x19 %#llx fps [x19+0x30] %u; x27 %#llx saved fps [x27+0xd8] %u, [x27+0xc8] %u; x20 %llu x26 %llu",
+           tag, (unsigned long long)x19, diag_word(x19 + 0x30), (unsigned long long)x27, diag_word(x27 + 0xd8),
+           diag_word(x27 + 0xc8), (unsigned long long)c->x[20], (unsigned long long)c->x[26]);
+}
+
 void kern_threads_report(const char *tag) {
     static const char *const kind[] = {"run", "lock", "condvar", "address", "sync"};
+    {   // frame_rate.c's block {fps, vsyncs per update, fps, fps as a float}
+        uint32_t f = diag_word(0x700269e15cull);
+        float ff;
+        memcpy(&ff, &f, 4);
+        rt_log("%s: fps block main+0x269e150: %u %u %u %.2f", tag, diag_word(0x700269e150ull), diag_word(0x700269e154ull),
+               diag_word(0x700269e158ull), ff);
+    }
     char n1[96], n2[96], q[512] = "";
     int ql = 0;
     for (RtThread *w = g_core_wait; w && ql < (int)sizeof q - 24; w = w->cnext)
@@ -2412,6 +2456,7 @@ void kern_threads_report(const char *tag) {
                    rt_guest_name(c->pc, n1, sizeof n1), (unsigned long long)c->x[30],
                    rt_guest_name(c->x[30], n2, sizeof n2), (unsigned long long)c->sp, t->fiber ? " (fiber)" : "");
             guest_chain(t, c, tag);
+            pacer_report(c, tag);
         }
     }
 }
@@ -2439,4 +2484,5 @@ uint64_t kern_last_present_ns(void) { return g_present_ns; }
 void kern_watch_present(void) {
     g_present_ns = kern_now_ns();
     diag_start();
+    kern_job_kick();
 }

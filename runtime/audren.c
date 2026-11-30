@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "audren.h"
-#include "cfg.h"
 #include "host.h"
 #include "ipc.h"
 #include "platform/platform.h"
@@ -83,6 +82,7 @@ static void voice_reset(ServerVoice *v) {
     v->offset = 0;
     v->fraction = 0;
     v->played = 0;
+    v->dry = 0;
     v->consumed = 0;
     v->loops_done = 0;
     memset(&v->adpcm, 0, sizeof v->adpcm);
@@ -167,6 +167,7 @@ static void voices_prepare(AudioRenderer *r) {
             }
             v->offset = 0;
             v->played = 0;
+            v->dry = 0;
             v->fraction = 0;
             v->loops_done = 0;
             v->state = SV_STOPPED;
@@ -336,6 +337,10 @@ static void request_update(AudioRenderer *r, const uint8_t *input, uint64_t in_s
 // or every sample_count / sample_rate seconds of the host clock without a device, while stopped or while it stalls
 static void advance_voice(AudioRenderer *r, ServerVoice *v, double out_seconds) {
     if (!v->in.in_use || v->state != SV_STARTED || !v->in.sample_rate) return;
+    if (v->dry && v->valid[v->index]) {
+        r->dry_voices++;
+        v->dry = 0;
+    }
     double want = v->fraction + out_seconds * v->in.sample_rate * (v->in.pitch > 0 ? v->in.pitch : 1.0);
     uint64_t samples = (uint64_t)want;
     v->fraction = want - (double)samples;
@@ -363,58 +368,58 @@ static void advance_voice(AudioRenderer *r, ServerVoice *v, double out_seconds) 
         }
         skip_empty(r, v);
     }
-}
-
-// AOC_AUDIO_FTZ (default AUDIO_FTZ_DEFAULT): flush-to-zero and denormals-are-zero on the render thread. The thread is
-// the host's own (it runs no guest code, which keeps its FP state in runtime/simd.h), so the mix's float math meets
-// denormals as the decaying tails of the reverbs, delays and filters reach them, and each such sample costs tens of
-// times a normal one on x86. Values below 1.2e-38 (about -758 dBFS) are inaudible.
-#define AUDIO_FTZ_DEFAULT 0
-static int audio_ftz_wanted(void) {
-    const char *e = cfg_get("AOC_AUDIO_FTZ");
-    return e && *e ? strcmp(e, "0") != 0 : AUDIO_FTZ_DEFAULT;
+    // Still owed samples with no buffer left, and not after an end of stream: the voice ran dry. It counts (the
+    // once-a-minute audio line) when it then gets buffers again: a stream the game did not feed in time, which skips.
+    // A sound that just ends without an end of stream gets no more buffers and does not count.
+    if (samples && v->played) v->dry = 1;
 }
 
 static void render_thread(void *p) {
     AudioRenderer *r = p;
     plat_thread_priority(PLAT_PRIO_HIGHEST);
-    int got = plat_thread_priority_get();
-    if (audio_ftz_wanted()) plat_fp_set(plat_fp_get() | PLAT_FP_FTZ | PLAT_FP_DAZ);
-    rt_log("audren: render thread priority %d (asked %d), FTZ/DAZ %s", got, PLAT_PRIO_HIGHEST,
-           (plat_fp_get() & (PLAT_FP_FTZ | PLAT_FP_DAZ)) == (PLAT_FP_FTZ | PLAT_FP_DAZ) ? "on" : "off");
     const uint64_t frame_ns = (uint64_t)r->param.sample_count * 1000000000ull / (uint64_t)r->param.sample_rate;
     const double frame = (double)r->param.sample_count / r->param.sample_rate;
-    // AOC_AUDIO_PACE=legacy: the pacing before session 22 (audio_mixer_pace_ns plus a host-clock slot), kept only to
-    // compare. It drifted either way with the device's clock: a device a little faster than the host emptied the ring
-    // (underruns: measured on the Deck, the queue falling from 46 to 0 ms over three minutes), a slower one left the
-    // slot behind and every device request then rendered four or five frames back to back.
-    const char *pe = cfg_get("AOC_AUDIO_PACE");
-    const int legacy = pe && !strcmp(pe, "legacy");
-    uint64_t next = kern_now_ns(), last_start = 0;
+    // On the Switch the DSP renders one frame every 5 ms and the game's audio thread works in between: Age of Calamity
+    // runs its own effects on the CPU through AUX effects whose rings hold only 4 frames, and it answers each frame
+    // with a RequestUpdate. Frames rendered back to back (the device took a period of 4-5 frames, or the render thread
+    // woke late) leave it no time: the AUX return ring is read before the game refilled it, and the sound turns
+    // metallic. Frames therefore stay at least 4/5 of a frame apart, which still refills a device period well before
+    // the device drains it, as TotK Recomp's render thread does (valentderah/totk-pc-recomp, MIT). Issue #18: 0.3.6
+    // rendered at once whenever the queue fell a device period below its target, and a sound card whose clock runs
+    // fast brought it there after minutes (25 on a Linux desktop, 6-8 on a Steam Deck): from then on frames came in
+    // bursts and the sound stayed metallic.
+    const uint64_t gap_ns = frame_ns * 4 / 5;
+    uint64_t next = kern_now_ns(), last = 0, seen_updates = 0;
+    int behind = 0;   // frames rendered since the game's last RequestUpdate
     while (plat_cas32(&r->running, 0, 0)) {
         uint64_t now = kern_now_ns();
-        int64_t pace = legacy ? audio_mixer_pace_ns(r, now) : audio_mixer_steady_ns(r, now, last_start);
+        int64_t pace = audio_mixer_pace_ns(r, now);
         if (pace > 0) {
             plat_wait_ns((uint64_t)pace);
             continue;
         }
+        if (last && now - last < gap_ns) {
+            plat_wait_ns(gap_ns - (now - last));
+            continue;
+        }
         if (pace == 0) {
-            if (legacy && now < next) {
-                plat_wait_ns(next - now);   // the Switch DSP renders one frame per frame_ns: wait for our slot
+            next = now + frame_ns;   // the device paces: where the timer goes on if it stops
+        } else {
+            if (next > now) {
+                plat_wait_ns(next - now);   // no device, stopped or stalled: one frame per frame_ns of the host clock
                 continue;
             }
-            if (!legacy) next = now;   // the timer below takes over from here if the device stops pacing
-        } else {
-            if (next > now) plat_wait_ns(next - now);
-            else if (now - next > 100000000ull) next = now;   // fell far behind (debugger, sleep): resynchronise
+            if (now - next > 100000000ull) next = now;   // fell far behind (debugger, sleep): resynchronise
+            next += frame_ns;
         }
-        next += frame_ns;   // advances at exactly one frame per render; late wakes are absorbed by the next render
+        last = kern_now_ns();
+        uint64_t updates = __atomic_load_n(&r->updates, __ATOMIC_RELAXED);   // counted under the lock by RequestUpdate
+        if (updates != seen_updates) {
+            seen_updates = updates;
+            behind = 0;
+        }
+        if (++behind >= 3) r->unanswered++;
         plat_mutex_lock(&r->lock);
-        uint64_t t0 = kern_now_ns();
-        int rendered = r->state == 0;
-        uint64_t gap = last_start ? t0 - last_start : frame_ns;   // since the previous render began
-        int64_t lag = (int64_t)gap - (int64_t)frame_ns;            // later than one frame after the previous one
-        last_start = t0;
         if (r->state == 0) {
             voices_prepare(r);
             audio_mixer_render(r, frame);
@@ -428,7 +433,6 @@ static void render_thread(void *p) {
                        (unsigned long long)r->flushed);
             }
         }
-        if (rendered) audio_mixer_frame_done(r, kern_now_ns() - t0, gap, lag);
         plat_mutex_unlock(&r->lock);
         kern_event_signal(r->event);
     }

@@ -1,9 +1,9 @@
 // The Win32 back end of the window (gfx_wsys.h): the window and its message loop on a thread of their own, F11
-// fullscreen, the settings AOC_WINDOW_SIZE and AOC_FULLSCREEN, the monitor's refresh rate, focus, the Vulkan surface.
+// fullscreen, the settings ACR_WINDOW_SIZE and ACR_FULLSCREEN, the monitor's refresh rate, focus, the Vulkan surface.
 // The swapchain and the present are gfx_present.c's. The in-game menu's keyboard and mouse come from the window
 // procedure (ui/menu_win.cpp), and so do the game's (input_win.c).
 //
-// The process is per-monitor DPI aware (astralchain.manifest): every size here is physical pixels, AOC_WINDOW_SIZE included,
+// The process is per-monitor DPI aware (AgeOfCalamityRecomp.manifest): every size here is physical pixels, ACR_WINDOW_SIZE included,
 // and the swapchain matches the screen pixel for pixel. A window moved to a monitor at another display scale keeps its
 // client size (WM_GETDPISCALEDSIZE); the menu takes its text size floor from the window's DPI (gfx_window_dpi).
 #include <stdio.h>
@@ -30,8 +30,8 @@
 static HWND g_hwnd;
 static PlatEvent g_wnd_ready;   // manual-reset: the window thread made the window or gave up
 static int g_wnd_failed;
-static int g_background;                   // AOC_BACKGROUND_WINDOW: the window stays behind the user's windows
-static int g_fs_pending;                   // window thread: AOC_FULLSCREEN waits for the first activation
+static int g_background;                   // ACR_BACKGROUND_WINDOW: the window stays behind the user's windows
+static int g_fs_pending;                   // window thread: ACR_FULLSCREEN waits for the first activation
 static volatile int32_t g_dpi = USER_DEFAULT_SCREEN_DPI;   // the window's DPI, set by the window thread
 
 HWND gfx_window_handle(void) { return g_hwnd; }
@@ -111,14 +111,14 @@ static char g_applied_size[32];
 static int g_applied_fs;
 
 static void note_applied(void) {
-    snprintf(g_applied_size, sizeof g_applied_size, "%s", cfg_value("AOC_WINDOW_SIZE"));
+    snprintf(g_applied_size, sizeof g_applied_size, "%s", cfg_value("ACR_WINDOW_SIZE"));
     g_applied_fs = cfg_fullscreen();
 }
 
 // Window thread: the window takes the size and fullscreen state of the settings when they changed. In fullscreen the
 // size goes into the placement restored when fullscreen ends.
 static void apply_settings(HWND h) {
-    int size_changed = strcmp(cfg_value("AOC_WINDOW_SIZE"), g_applied_size) != 0, fs = cfg_fullscreen(), fs_changed = fs != g_applied_fs;
+    int size_changed = strcmp(cfg_value("ACR_WINDOW_SIZE"), g_applied_size) != 0, fs = cfg_fullscreen(), fs_changed = fs != g_applied_fs;
     note_applied();
     if (size_changed) {
         int cw, ch, ow, oh;
@@ -152,7 +152,7 @@ void gfx_window_request_close(void) {
     if (g_hwnd) PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
 }
 
-// ---- refresh rate of the window's monitor (AOC_FPS_LIMIT=display), measured when the window opens, lands on another
+// ---- refresh rate of the window's monitor (ACR_FPS_LIMIT=display), measured when the window opens, lands on another
 // monitor or the display mode changes (gfx_window_set_refresh keeps it). QueryDisplayConfig gives the exact rational
 // rate (59.94, 143.998); EnumDisplaySettings' whole hertz is the fallback.
 static HMONITOR g_rate_mon;
@@ -211,7 +211,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             input_cursor_suspend(1);
             toggle_fullscreen(h);
             input_cursor_suspend(0);
-            cfg_set("AOC_FULLSCREEN", is_fullscreen(h) ? "1" : "0");   // the menu shows it; the next start keeps it
+            cfg_set("ACR_FULLSCREEN", is_fullscreen(h) ? "1" : "0");   // the menu shows it; the next start keeps it
             cfg_save();
             note_applied();   // what cfg_get reads now (the environment may still override it)
         }
@@ -283,7 +283,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 static void window_main(void *arg) {
     (void)arg;
     HINSTANCE inst = GetModuleHandleW(NULL);
-    // Icon resource 1 of astralchain.rc (runtime/astralchain.ico): the title bar, the taskbar button and Alt+Tab.
+    // Icon resource 1 of AgeOfCalamityRecomp.rc: the title bar, the taskbar button and Alt+Tab.
     WNDCLASSEXW wc = {.cbSize = sizeof wc, .lpfnWndProc = wnd_proc, .hInstance = inst,
                       .hIcon = LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
                                           GetSystemMetrics(SM_CYICON), LR_SHARED),
@@ -294,12 +294,15 @@ static void window_main(void *arg) {
     int cw, ch, ow, oh;
     cfg_window_size(&cw, &ch);
     outer_size(NULL, cw, ch, &ow, &oh);
-    // The window opens behind the user's windows without taking focus: it shows the game's blank loading frames for a
-    // while, and must not cover what the player works on meanwhile. The game still counts itself in focus until the
-    // first WM_ACTIVATEAPP, so loading goes on, and keyboard input waits for the foreground (input_win.c). Its taskbar
-    // button flashes until it is brought up, and AOC_FULLSCREEN waits for that first activation.
-    // AOC_BACKGROUND_WINDOW=1 (test runs): no flashing, never fullscreen at start, and F11 keeps the window's place.
-    int background = g_background = cfg_get("AOC_BACKGROUND_WINDOW") && atoi(cfg_get("AOC_BACKGROUND_WINDOW"));
+    // The window is prepared behind the user's windows, then comes to the front once it is ready. Windows can refuse
+    // that (the player went to another program during the start): its taskbar button then flashes until it is brought
+    // up. The game still counts itself in focus until the first WM_ACTIVATEAPP, so loading goes on, and keyboard input
+    // waits for the foreground (input_win.c).
+    // ACR_BACKGROUND_WINDOW=1 (test runs): stays behind, no flashing, never fullscreen at start, F11 keeps its place.
+    // ACR_HIDDEN_WINDOW=1 (test runs on the player's machine): as the background window, and never shown at all; the
+    // swapchain still presents to it.
+    int hidden = cfg_get("ACR_HIDDEN_WINDOW") && atoi(cfg_get("ACR_HIDDEN_WINDOW"));
+    int background = g_background = hidden || (cfg_get("ACR_BACKGROUND_WINDOW") && atoi(cfg_get("ACR_BACKGROUND_WINDOW")));
     g_hwnd = CreateWindowExW(0, wc.lpszClassName, RT_PORT_NAME_W, WND_STYLE, CW_USEDEFAULT, CW_USEDEFAULT, ow, oh, NULL,
                              NULL, inst, NULL);
     if (!g_hwnd) {
@@ -314,11 +317,22 @@ static void window_main(void *arg) {
         // The frame was measured at the system DPI; the window may have opened on a monitor at another scale.
         plat_xchg32(&g_dpi, (int32_t)GetDpiForWindow(g_hwnd));
         outer_size(g_hwnd, cw, ch, &ow, &oh);
-        SetWindowPos(g_hwnd, HWND_BOTTOM, 0, 0, ow, oh, SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        // With ACR_FULLSCREEN the window is made fullscreen while still hidden, and shown so, behind the user's windows
+        // and without the focus. Shown first at its windowed size and made fullscreen at the first activation, it
+        // showed the picture in the top left corner, then growing to the whole screen as the swapchain followed.
+        int fs_now = !background && cfg_fullscreen();
+        SetWindowPos(g_hwnd, HWND_BOTTOM, 0, 0, ow, oh, SWP_NOMOVE | SWP_NOACTIVATE | (fs_now || hidden ? 0 : SWP_SHOWWINDOW));
+        if (fs_now) {
+            g_background = 1;   // toggle_fullscreen without taking the focus or the top of the z-order
+            toggle_fullscreen(g_hwnd);
+            g_background = 0;
+            g_saved_place.showCmd = SW_SHOWNORMAL;   // read while hidden: F11 must bring the window back shown
+            SetWindowPos(g_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
         if (!background) {
             FLASHWINFO fw = {.cbSize = sizeof fw, .hwnd = g_hwnd, .dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG};
             FlashWindowEx(&fw);
-            g_fs_pending = cfg_fullscreen();
+            g_fs_pending = cfg_fullscreen() && !fs_now;
         }
         note_applied();
         refresh_rate_update(g_hwnd, 1);
@@ -326,6 +340,10 @@ static void window_main(void *arg) {
     }
     plat_event_set(&g_wnd_ready);
     if (g_wnd_failed) return;
+    if (!background) {
+        SetWindowPos(g_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        SetForegroundWindow(g_hwnd);
+    }
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);

@@ -8,7 +8,7 @@
 // vkEndCommandBuffer included; submitting and the command pool stay on the submitting thread.
 //
 // Every vkCmd* the runtime calls through vk.h goes through the rc_* wrappers below (the macros at the end); the
-// extension commands called through function pointers have rec_* wrappers of their own. AOC_VK_RECORDER=0 makes every
+// extension commands called through function pointers have rec_* wrappers of their own. ACR_VK_RECORDER=0 makes every
 // call at once (the same calls in the same order), =ab switches it with the A/B blocks (rt_ab), per submission part.
 //
 // The design follows Savage Wind Recomp's and LAS Recomp's recorder threads (LAS Recomp runtime/nvn/vulkan/record.c,
@@ -20,9 +20,10 @@ void rec_end(void);                   // waits for the recorder; no-op when rec_
 // The end of part cb: the breadcrumb crumb (0: none, vk_crumbs.c), then vkEndCommandBuffer, both made by the recorder
 // when it records cb, and the wait for it (1); otherwise rec_end and the breadcrumb, and the caller ends cb (0).
 int rec_end_cb(VkCommandBuffer cb, int crumb, uint64_t n);
+void rec_crumb(VkCommandBuffer cb, int kind, uint64_t n);   // vk_crumb, recorded in order when the recorder has cb
 int rec_records(VkCommandBuffer cb); // the recorder records cb now: calls into it must go through rec_* / the macros
 void rec_drain(void);                 // waits until the recorder made every call queued so far
-void rec_stats_log(void);             // AOC_TRACE=perf: packets, bytes, drains and waits since the last call
+void rec_stats_log(void);             // ACR_TRACE=perf: packets, bytes, drains and waits since the last call
 
 // Extension commands called through device function pointers.
 void rec_push_tpl(PFN_vkCmdPushDescriptorSetWithTemplateKHR fn, VkCommandBuffer cb, VkDescriptorUpdateTemplate tpl,
@@ -125,10 +126,6 @@ REC_CMDS(REC_DECL)
 #define vkCmdDraw rc_vkCmdDraw
 #define vkCmdDrawIndexed rc_vkCmdDrawIndexed
 #define vkCmdDrawIndexedIndirect rc_vkCmdDrawIndexedIndirect
-// Without this macro the non-indexed indirect draw (vk_exec_draw.c, DrawArraysIndirect) went straight to the driver
-// from the submitting thread, ahead of the render pass and bindings still queued for the recorder: a device fault
-// (write invalid at 0) and VK_ERROR_DEVICE_LOST on NVIDIA as Daruk's cutscene and the Death Mountain mission start
-// (issues #17, #23, #26). Every vkCmd* the runtime calls needs its line here.
 #define vkCmdDrawIndirect rc_vkCmdDrawIndirect
 #define vkCmdEndQuery rc_vkCmdEndQuery
 #define vkCmdEndRendering rc_vkCmdEndRendering

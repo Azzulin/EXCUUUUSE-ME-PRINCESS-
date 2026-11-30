@@ -3,9 +3,9 @@
 // arguments, on the guest main thread. Checks that each one matches a relocation of the loaded modules, then the
 // values: language, operation mode, notification messages, account, time round trips, controllers, codec state,
 // graphics records, the system events behind nfp and vi, the software keyboard with arguments built by the guest SDK
-// (answers from AOC_SWKBD_ANSWER, then the window pressed by AOC_SWKBD_TEST) and the shared fonts when
+// (answers from ACR_SWKBD_ANSWER, then the window pressed by ACR_SWKBD_TEST) and the shared fonts when
 // tools/extract_fonts.py has written them. The named fatal stubs, and the account UID of a second run, are checked in
-// child processes (this executable again, AOC_PROBE_SERVICES_CHILD=<case>).
+// child processes (this executable again, ACR_PROBE_SERVICES_CHILD=<case>).
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +24,7 @@
 #include "utf16.h"
 #include "ui_text.h"
 
-#define CHILD_ENV "AOC_PROBE_SERVICES_CHILD"
+#define CHILD_ENV "ACR_PROBE_SERVICES_CHILD"
 #define TRY_WAIT_SYSTEM_EVENT "_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE"
 
 typedef struct { const char *key, *name; int fatal; uint64_t addr; int bound, calls; } Ov;
@@ -180,7 +180,7 @@ static const char *const observers[] = {"_ZN2nn2os21AllocateAddressRegionEPmm", 
 
 // Fatal stubs, each in its own child process: the case name, the override, what its FATAL line must say and an
 // environment variable the child runs with (the shared fonts: a font directory that does not exist).
-#define NO_FONTS "AOC_SHARED_FONTS=:probe-services:no-such-dir"
+#define NO_FONTS "ACR_SHARED_FONTS=:probe-services:no-such-dir"
 static const struct { const char *child, *key, *fatal, *env; } fatals[] = {
     {"opus", "codec.Decode", "FATAL: nn::codec::DecodeOpusInterleavedWithHardware"},
     {"font-address", "pl.GetSharedFontAddress", "FATAL: nn::pl::GetSharedFontAddress(0)", NO_FONTS},
@@ -247,8 +247,8 @@ static char *lang(void) {
 static void set_env(const char *name, const char *value) { plat_setenv(name, value); }   // NULL removes it
 
 static void probe_oe(void) {
-    char *keep_lang = cfg_get("AOC_LANG") ? strdup(cfg_get("AOC_LANG")) : NULL;
-    char *keep_locale = cfg_get("AOC_LOCALE") ? strdup(cfg_get("AOC_LOCALE")) : NULL;
+    char *keep_lang = cfg_get("ACR_LANG") ? strdup(cfg_get("ACR_LANG")) : NULL;
+    char *keep_locale = cfg_get("ACR_LOCALE") ? strdup(cfg_get("ACR_LOCALE")) : NULL;
     static const struct { const char *lang, *locale, *want; } cases[] = {
         {NULL, "en-US", "en-US"}, {NULL, "be-BY", "en-US"}, {NULL, "xx", "en-US"},     {NULL, "ja-JP", "ja"},
         {NULL, "fr-CA", "fr-CA"}, {NULL, "es-MX", "es-419"}, {NULL, "es_ES", "es"},     {NULL, "zh-Hant-TW", "zh-Hant"},
@@ -256,31 +256,31 @@ static void probe_oe(void) {
         {"en-US", NULL, "en-US"}, {"zh-CN", NULL, "zh-Hans"}, {"zh-TW", NULL, "zh-Hant"},
         {"zh-Hans", NULL, "zh-Hans"}, {"zh-Hant", NULL, "zh-Hant"}};
     int bad = 0;
-    printf("oe: configured language (AOC_LANG=%s) is %s\n", keep_lang ? keep_lang : "", lang());
+    printf("oe: configured language (ACR_LANG=%s) is %s\n", keep_lang ? keep_lang : "", lang());
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
-        set_env("AOC_LANG", cases[i].lang);
-        set_env("AOC_LOCALE", cases[i].locale);
+        set_env("ACR_LANG", cases[i].lang);
+        set_env("ACR_LOCALE", cases[i].locale);
         const char *got = lang();
         if (strcmp(got, cases[i].want)) {
             bad++;
-            printf("  FAIL: language for AOC_LANG=%s AOC_LOCALE=%s is %s, not %s\n", cases[i].lang ? cases[i].lang : "",
+            printf("  FAIL: language for ACR_LANG=%s ACR_LOCALE=%s is %s, not %s\n", cases[i].lang ? cases[i].lang : "",
                    cases[i].locale ? cases[i].locale : "", got, cases[i].want);
         }
     }
-    set_env("AOC_LANG", NULL);
-    set_env("AOC_LOCALE", NULL);
+    set_env("ACR_LANG", NULL);
+    set_env("ACR_LOCALE", NULL);
     char sys[16];
     snprintf(sys, sizeof sys, "%s", lang());
-    set_env("AOC_LOCALE", "en-US");
+    set_env("ACR_LOCALE", "en-US");
     char def[16];
     snprintf(def, sizeof def, "%s", lang());
-    set_env("AOC_LANG", keep_lang);
-    set_env("AOC_LOCALE", keep_locale);
+    set_env("ACR_LANG", keep_lang);
+    set_env("ACR_LOCALE", keep_locale);
     free(keep_lang);
     free(keep_locale);
     checks++;
     failures += bad > 0;
-    printf("oe: language %s by default (en-US locale), %s for this user's locale; %d locale/AOC_LANG cases %s\n",
+    printf("oe: language %s by default (en-US locale), %s for this user's locale; %d locale/ACR_LANG cases %s\n",
            def, sys, (int)(sizeof cases / sizeof *cases), bad ? "FAILED" : "ok");
 
     // nn::settings::LanguageCode::Make(index): the code string the game compares with GetDesiredLanguage, ja outside
@@ -518,18 +518,18 @@ static void probe_feedback(uint32_t pid, uint32_t style) {
           "six-axis handle %#x", sh[0]);
     CHECK((int32_t)CALL("hid.GetVibrationDeviceHandles", U(dual), 2, U(&zero), 4) == 2 && dual[0] == 5 &&
           dual[1] == 0x10005, "Joy-Con pair vibration handles %#x %#x (SDK: 0x5 0x10005)", dual[0], dual[1]);
-    char *keep_r = cfg_get("AOC_RUMBLE") ? strdup(cfg_get("AOC_RUMBLE")) : NULL;
-    char *keep_m = cfg_get("AOC_MOTION") ? strdup(cfg_get("AOC_MOTION")) : NULL;
-    set_env("AOC_RUMBLE", "0");
-    set_env("AOC_MOTION", "0");
+    char *keep_r = cfg_get("ACR_RUMBLE") ? strdup(cfg_get("ACR_RUMBLE")) : NULL;
+    char *keep_m = cfg_get("ACR_MOTION") ? strdup(cfg_get("ACR_MOTION")) : NULL;
+    set_env("ACR_RUMBLE", "0");
+    set_env("ACR_MOTION", "0");
     uint32_t none[2] = {0xdead, 0xdead}, six_off[2] = {0};
     CHECK((int32_t)CALL("hid.GetVibrationDeviceHandles", U(none), 2, U(&pid), style) == 0 && none[0] == 0xdead,
-          "AOC_RUMBLE=0 still reports vibration handles");
-    // AOC_MOTION is live: the handle stays (the sensor reads at rest while it is 0)
+          "ACR_RUMBLE=0 still reports vibration handles");
+    // ACR_MOTION is live: the handle stays (the sensor reads at rest while it is 0)
     CHECK((int32_t)CALL("hid.GetSixAxisSensorHandles", U(six_off), 2, U(&pid), style) == 1 && six_off[0] == sh[0],
-          "AOC_MOTION=0 drops the six-axis handle %#x", six_off[0]);
-    set_env("AOC_RUMBLE", keep_r);
-    set_env("AOC_MOTION", keep_m);
+          "ACR_MOTION=0 drops the six-axis handle %#x", six_off[0]);
+    set_env("ACR_RUMBLE", keep_r);
+    set_env("ACR_MOTION", keep_m);
     free(keep_r);
     free(keep_m);
 
@@ -598,8 +598,85 @@ static void probe_feedback(uint32_t pid, uint32_t style) {
           near3(ms[0].dir, 1, 0, 0, 0.01),
           "fusion restart: %d states in the frame of the Start, %d after one sample (sampling %lld, angle %.4f rev)", same,
           next, (long long)ms[0].sampling, (double)ms[0].angle[2]);
-    printf("hid feedback: vibration handles %#x %#x, six-axis %#x, at rest when stopped; fusion quarter turn %.4f rev\n",
-           vh[0], vh[1], sh[0], quarter);
+    free(m);
+
+    // A sensor just switched on reads zero: no state until the first reading, which levels the frame. The reference up
+    // in controller coordinates is (dir[2], dir[5], dir[8]): against the measured gravity.
+    MotionFusion *f = motion_new();
+    t = 1000000000ull;
+    const double unread[3] = {0, 0, 0}, tilt[3] = {0, -0.5, -0.8660254};   // gravity 30 degrees about x
+    for (int i = 0; i < 5; i++) motion_feed(f, unread, still, t += 4000000);
+    int before = motion_read(f, ms, 16, t + 1000000);
+    motion_feed(f, tilt, still, t += 4000000);
+    int after = motion_read(f, ms, 16, t + 1000000);
+    CHECK(before == 0 && after == 1 && fabs(ms[0].dir[2]) < 0.01 && fabs(ms[0].dir[5] - 0.5) < 0.01 &&
+          fabs(ms[0].dir[8] - 0.866) < 0.01,
+          "first reading: %d states before it, %d after, up (%.3f %.3f %.3f)", before, after, (double)ms[0].dir[2],
+          (double)ms[0].dir[5], (double)ms[0].dir[8]);
+    // Held still with a wrong down (the gravity turned 30 degrees under a frame levelled flat): the still gain puts it
+    // right within a second (30 x e^-4: 0.5 degree; the moving gain 0.5/s would leave 18)
+    free(f);
+    f = motion_new();
+    motion_feed(f, down, still, t += 4000000);
+    for (int i = 0; i < 250; i++) motion_feed(f, tilt, still, t += 4000000);
+    motion_read(f, ms, 1, t + 1000000);
+    double cosine = ms[0].dir[5] * 0.5 + ms[0].dir[8] * 0.8660254;
+    double off = acos(cosine > 1 ? 1 : cosine) * 180 / M_PI;
+    CHECK(off < 2, "held still, a 30 degree wrong down is %.2f degrees after 1 s", off);
+    free(f);
+
+    // Gyro calibration: a controller lying still with a factory bias (one Pro Controller reads 0.14 rad/s on z). The
+    // attempt skips 125 samples and averages 250; then the bias comes off every sample and the yaw stays put.
+    cfg_set("ACR_GYRO_CALIBRATION", "1");
+    f = motion_new();
+    const double bias[3] = {0.01, -0.02, 0.14};
+    motion_calibrate_start(f, "probe pad", t);
+    int collecting = motion_calib_poll(f, t);
+    for (int i = 0; i < 375; i++) {
+        double noisy[3] = {bias[0] + (i & 1 ? 0.005 : -0.005), bias[1], bias[2] + (i & 2 ? 0.004 : -0.004)};
+        motion_feed(f, down, noisy, t += 4000000);
+    }
+    int done = motion_calib_poll(f, t);
+    for (int i = 0; i < 250; i++) motion_feed(f, down, bias, t += 4000000);
+    motion_read(f, ms, 1, t + 1000000);
+    double yaw_cal = ms[0].angle[2];
+    CHECK(collecting == MOTION_CALIB_COLLECTING && done == MOTION_CALIB_DONE && fabs(yaw_cal) < 0.0005 &&
+          fabs(ms[0].gyro[2]) < 1e-4,
+          "calibration: states %d then %d, yaw after 1 s %.5f rev (0.0223 uncorrected)", collecting, done, yaw_cal);
+    // A moving controller is rejected and the bias in effect stays
+    motion_calibrate_start(f, "probe pad", t);
+    for (int i = 0; i < 375; i++) {
+        double shaken[3] = {bias[0], bias[1], bias[2] + (i & 4 ? 0.3 : -0.3)};
+        motion_feed(f, down, shaken, t += 4000000);
+    }
+    int moved = motion_calib_poll(f, t);
+    uint64_t mark = t;
+    motion_read(f, ms, 1, t + 1000000);
+    double yaw_shaken = ms[0].angle[2];
+    for (int i = 0; i < 250; i++) motion_feed(f, down, bias, t += 4000000);
+    motion_read(f, ms, 1, t + 1000000);
+    double yaw_kept = ms[0].angle[2] - yaw_shaken;
+    // Switched off: the raw gyro again, the bias kept for when it comes back on
+    cfg_set("ACR_GYRO_CALIBRATION", "0");
+    for (int i = 0; i < 250; i++) motion_feed(f, down, bias, t += 4000000);
+    motion_read(f, ms, 1, t + 1000000);
+    double raw_rate = ms[0].gyro[2] * 2 * M_PI;
+    const char *reset[] = {"ACR_GYRO_CALIBRATION"};
+    cfg_reset(reset, 1);
+    CHECK(moved == MOTION_CALIB_MOVED && fabs(yaw_kept) < 0.0005 && fabs(raw_rate - bias[2]) < 1e-4,
+          "calibration: shaken attempt state %d (%d moved), yaw with the kept bias %.5f rev, off: %.4f rad/s (raw %.2f)",
+          moved, MOTION_CALIB_MOVED, yaw_kept, raw_rate, bias[2]);
+    // No samples for 5 s: the attempt gives up; a controller with a bias keeps it, one without shows the failure
+    motion_calibrate_start(f, "probe pad", mark);
+    int kept = motion_calib_poll(f, t + 6000000000ull);
+    motion_bias_reset(f);
+    motion_calibrate_start(f, "probe pad", t);
+    int failed = motion_calib_poll(f, t + 6000000000ull);
+    CHECK(kept == MOTION_CALIB_DONE && failed == MOTION_CALIB_FAILED, "calibration timeout: %d with a bias, %d without",
+          kept, failed);
+    free(f);
+    printf("hid feedback: vibration handles %#x %#x, six-axis %#x, at rest when stopped; fusion quarter turn %.4f rev, "
+           "held-still down %.2f deg, calibrated yaw %.5f rev\n", vh[0], vh[1], sh[0], quarter, off, yaw_cal);
 }
 
 static void probe_input(void) {
@@ -764,9 +841,9 @@ static void probe_swkbd(void) {
         arg[KB_UTF8] = (uint8_t)k->utf8;
         memcpy(arg + ARG_WORK, &w, 8), memcpy(arg + ARG_WORK_SIZE, &ws, 8);
         if (k->initial) rt_call(gc, initial, 2, U(arg), U(u16(k->initial)));
-        set_env(k->window ? "AOC_SWKBD_TEST" : "AOC_SWKBD_ANSWER", k->answer);
+        set_env(k->window ? "ACR_SWKBD_TEST" : "ACR_SWKBD_ANSWER", k->answer);
         uint32_t r = (uint32_t)CALL("swkbd.ShowKeyboard", U(str), U(arg));
-        set_env("AOC_SWKBD_TEST", NULL), set_env("AOC_SWKBD_ANSWER", NULL);
+        set_env("ACR_SWKBD_TEST", NULL), set_env("ACR_SWKBD_ANSWER", NULL);
         int ok = r == k->result && (k->utf8 ? !strcmp((const char *)out, k->want) : u16_is(out, k->want));
         checks++;
         if (!ok) bad++, printf("  FAIL: swkbd case %d (%s%s): result %#x\n", i, k->window ? "window " : "", k->answer, r);
@@ -868,55 +945,59 @@ static void probe_fonts(void) {
            (unsigned long long)size, path);
 }
 
-// The host catalog (ui_text.c): every menu id has its own English, Russian, Brazilian Portuguese and Simplified
-// Chinese text, the software keyboard keeps its game-language rows, and menu_text follows AOC_MENU_LANG.
+// The printf conversions of a text in order ("%.0f %%" -> "f%"), so a translation is checked to take the arguments the
+// English text takes. A space flag is not read as one: descriptions say "200 % draw" and are not formats.
+static void conversions(const char *t, char *o, size_t cap) {
+    size_t n = 0;
+    for (; *t && n + 1 < cap; t++) {
+        if (*t != '%') continue;
+        const char *q = t + 1;
+        while (*q && strchr("-+#0", *q)) q++;
+        while (*q >= '0' && *q <= '9') q++;
+        if (*q == '.') for (q++; *q >= '0' && *q <= '9'; q++) {}
+        while (*q && strchr("hlz", *q)) q++;
+        if (*q && strchr("diouxXeEfgGcsp%", *q)) o[n++] = *q, t = q;
+    }
+    o[n] = 0;
+}
+
+// The host catalog (ui_text.c): every menu id has English text, the software keyboard keeps its game-language rows,
+// and menu_text follows ACR_MENU_LANG when the menu is translated into it (each translation takes the English
+// text's printf arguments), English otherwise.
 static void probe_menu_text(void) {
     static const char *const langs[] = {"en", "ja", "fr", "de", "it", "es", "nl", "pt", "ru", "zh-Hans", "zh-Hant", "ko",
                                         "pt-BR"};
     for (int id = UI_MENU_FIRST; id <= UI_MENU_LAST_ID; id++) {
-        CHECK(ui_text_defined("en", (UiTextId)id) && ui_text_defined("ru", (UiTextId)id) &&
-              ui_text_defined("pt-BR", (UiTextId)id), "menu text id %d lacks en, ru or pt-BR", id);
-        CHECK(*ui_text_in("en", (UiTextId)id) && *ui_text_in("ru", (UiTextId)id) && *ui_text_in("pt-BR", (UiTextId)id),
-              "menu text id %d is empty", id);
+        CHECK(ui_text_defined("en", (UiTextId)id) && *ui_text_in("en", (UiTextId)id), "menu text id %d lacks English", id);
         // the description pane keeps the whole text and a note after it (option_rows.cpp desc_set)
-        CHECK(strlen(ui_text_in("en", (UiTextId)id)) + 256 < UI_DESC_BYTES &&
-              strlen(ui_text_in("ru", (UiTextId)id)) + 256 < UI_DESC_BYTES &&
-              strlen(ui_text_in("pt-BR", (UiTextId)id)) + 256 < UI_DESC_BYTES &&
-              strlen(ui_text_in("zh-Hans", (UiTextId)id)) + 256 < UI_DESC_BYTES,
+        CHECK(strlen(ui_text_in("en", (UiTextId)id)) + 256 < UI_DESC_BYTES,
               "menu text id %d is too long for the description pane", id);
-        CHECK(ui_text_defined("zh-Hans", (UiTextId)id), "menu text id %d lacks Simplified Chinese", id);
     }
     CHECK(!ui_text_defined("en", UI_TEXT_COUNT) && !*ui_text_in("ru", UI_TEXT_COUNT), "an id past the catalog gives text");
-    // other languages fall back to English for the menu, and keep their own keyboard texts
-    CHECK(!strcmp(ui_text_in("ja", UI_MENU_CONTINUE), ui_text_in("en", UI_MENU_CONTINUE)), "ja menu text is not English");
+    // languages without a menu translation fall back to English for it, and keep their own keyboard texts
+    CHECK(!strcmp(ui_text_in("ru", UI_MENU_CONTINUE), ui_text_in("en", UI_MENU_CONTINUE)), "ru menu text is not English");
+    static const char *const menu_langs[] = {"fr"};
+    for (size_t l = 0; l < sizeof menu_langs / sizeof *menu_langs; l++)
+        for (int id = 0; id < (int)UI_TEXT_COUNT; id++) {
+            char a[64], b[64];
+            conversions(ui_text_in("en", (UiTextId)id), a, sizeof a);
+            conversions(ui_text_in(menu_langs[l], (UiTextId)id), b, sizeof b);
+            CHECK(!strcmp(a, b), "text id %d in %s takes \"%s\", English \"%s\"", id, menu_langs[l], b, a);
+        }
     CHECK(!strcmp(ui_text_in("ru", UI_SWKBD_OK), "ОК") && !strcmp(ui_text_in("de", UI_SWKBD_CANCEL), "Abbrechen") &&
           !strcmp(ui_text_in("en", UI_SWKBD_OK), "OK"), "keyboard texts changed");
     // language names: the same string in every row
     for (int id = UI_MENU_LANGNAME_EN; id <= UI_MENU_LANGNAME_PT_BR; id++)
         for (size_t i = 1; i < sizeof langs / sizeof *langs; i++)
             CHECK(!strcmp(ui_text_in(langs[i], (UiTextId)id), ui_text_in("en", (UiTextId)id)), "language name %d differs in %s", id, langs[i]);
-    CHECK(!strcmp(ui_text_in("en", UI_MENU_LANGNAME_RU), "Русский"), "Russian is not shown as Russian");
-    // the overlay formats keep their conversions
-    CHECK(strstr(ui_text_in("ru", UI_MENU_OV_GAME_PCT), "%.0f%%") && strstr(ui_text_in("ru", UI_MENU_OV_MAX_MS), "%.1f"),
-          "overlay format lost its conversion");
-    CHECK(strstr(ui_text_in("pt-BR", UI_MENU_OV_GAME_PCT), "%.0f%%") &&
-          strstr(ui_text_in("pt-BR", UI_MENU_OV_MAX_MS), "%.1f"), "pt-BR overlay format lost its conversion");
-    // a Brazilian game language gets the Brazilian keyboard row, Portugal's Portuguese keeps its own
-    CHECK(!strcmp(ui_text_lang("pt-BR"), "pt-BR") && !strcmp(ui_text_lang("pt"), "pt") &&
-          strcmp(ui_text_in("pt-BR", UI_SWKBD_PROMPT), ui_text_in("pt", UI_SWKBD_PROMPT)), "pt-BR keyboard row not used");
-    // menu_text follows the setting live
-    cfg_set("AOC_MENU_LANG", "ru");
-    CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in("ru", UI_MENU_CONTINUE), "menu_text ignores MENU_LANG=ru");
-    cfg_set("AOC_MENU_LANG", "pt-BR");
-    CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in("pt-BR", UI_MENU_CONTINUE), "menu_text ignores MENU_LANG=pt-BR");
-    cfg_set("AOC_MENU_LANG", "en");
-    CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in("en", UI_MENU_CONTINUE), "menu_text did not follow MENU_LANG=en");
-    cfg_set("AOC_MENU_LANG", "zh-Hans");
-    CHECK(menu_text(UI_MENU_TITLE) == ui_text_in("zh-Hans", UI_MENU_TITLE), "menu_text ignores MENU_LANG=zh-Hans");
-    cfg_set("AOC_MENU_LANG", "");
-    const char *sys_lang = ui_text_lang(plat_ui_language());
-    const char *auto_lang = ui_text_defined(sys_lang, UI_MENU_TITLE) ? sys_lang : "en";
-    CHECK(menu_text(UI_MENU_CONTINUE) == ui_text_in(auto_lang, UI_MENU_CONTINUE), "menu_text auto ignores the system language");
+    // the menu language: a translated one is used, another falls back to English
+    cfg_set("ACR_MENU_LANG", "fr");
+    CHECK(!strcmp(menu_lang(), "fr") && !strcmp(menu_text(UI_MENU_CONTINUE), "Continuer"), "menu_text is not French");
+    CHECK(!strcmp(menu_text(UI_MENU_TAB_LANGUAGE), "Langue"), "the Language tab is not French");
+    cfg_set("ACR_MENU_LANG", "ru");
+    CHECK(!strcmp(menu_lang(), "en") && menu_text(UI_MENU_CONTINUE) == ui_text_in("en", UI_MENU_CONTINUE),
+          "an untranslated menu language is not English");
+    cfg_set("ACR_MENU_LANG", "");
 }
 
 static void probe_main(Cpu *c) {
@@ -936,7 +1017,7 @@ static void probe_main(Cpu *c) {
 }
 
 // ---- child processes
-// Runs this executable again with the same command line and AOC_PROBE_SERVICES_CHILD=<mode>; its stdout and stderr
+// Runs this executable again with the same command line and ACR_PROBE_SERVICES_CHILD=<mode>; its stdout and stderr
 // into out. Returns the exit code.
 static uint32_t run_child(const char *mode, const char *env, char *out, size_t cap) {
     char name[64] = "";

@@ -12,7 +12,7 @@
 //
 // The in-game menu (ui/menu.h) draws over the game image in the present's command buffer, after the picture (the draw
 // of vk_blit.c, or FSR's output through it). The window's
-// size and fullscreen state are the settings AOC_WINDOW_SIZE and AOC_FULLSCREEN, which the back end applies at start
+// size and fullscreen state are the settings ACR_WINDOW_SIZE and ACR_FULLSCREEN, which the back end applies at start
 // and whenever a cfg_set changes them (window_settings_live -> gfx_window_apply_settings).
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,7 +56,7 @@ void gfx_window_mark_dirty(void) { plat_xchg32(&g_dirty, 1); }
 // tells whether an alt-tab or an overlay came before the hang or followed it.
 void gfx_window_focus_changed(int in) {
     plat_xchg32(&g_focused, in);
-    oe_set_focus(in);                          // pinned to 1 by AOC_ASSUME_FOCUS inside
+    oe_set_focus(in);                          // pinned to 1 by ACR_ASSUME_FOCUS inside
     oe_push_message(OE_MSG_FOCUS_STATE_CHANGED);
     plat_inc32(&g_focus_msgs);
     struct tm t;
@@ -76,7 +76,7 @@ void gfx_window_closed(void) {
     vk_pipeline_save();
     prof_write();   // plat_exit runs no atexit handlers
     if (restart) {
-        plat_setenv("AOC_REEXEC", NULL);   // the new process counts its own address-space retries (memory.c)
+        plat_setenv("ACR_REEXEC", NULL);   // the new process counts its own address-space retries (memory.c)
         if (!plat_restart()) rt_log("gfx: the restart could not start the game again");
     }
     plat_exit(0);
@@ -87,19 +87,19 @@ void gfx_window_request_restart(void) {
     gfx_window_request_close();
 }
 
-// AOC_FULLSCREEN=1: borderless window over the monitor. AOC_WINDOW_SIZE=<w>x<h>: client area of the window (the
+// ACR_FULLSCREEN=1: borderless window over the monitor. ACR_WINDOW_SIZE=<w>x<h>: client area of the window (the
 // swapchain follows the window; the game image is scaled to it).
-int gfx_cfg_fullscreen(void) { return cfg_bool("AOC_FULLSCREEN"); }
+int gfx_cfg_fullscreen(void) { return cfg_bool("ACR_FULLSCREEN"); }
 
 void gfx_cfg_window_size(int *w, int *h) {
     int x = 0, y = 0;
-    if (sscanf(cfg_value("AOC_WINDOW_SIZE"), "%dx%d", &x, &y) != 2 || x < 640 || y < 360 || x > 7680 || y > 4320)
+    if (sscanf(cfg_value("ACR_WINDOW_SIZE"), "%dx%d", &x, &y) != 2 || x < 640 || y < 360 || x > 7680 || y > 4320)
         sscanf(cfg_meta("WINDOW_SIZE")->def, "%dx%d", &x, &y);   // unparsable or out of range: the default
     *w = x;
     *h = y;
 }
 
-// The refresh rate of the window's monitor (AOC_FPS_LIMIT=display), measured by the back end's window thread when the
+// The refresh rate of the window's monitor (ACR_FPS_LIMIT=display), measured by the back end's window thread when the
 // window opens, lands on another monitor or the display mode changes; readers take the stored value.
 static volatile int32_t g_rate_mhz;   // millihertz, 0 unknown
 
@@ -114,7 +114,7 @@ double gfx_window_refresh_hz(void) { return plat_cas32(&g_rate_mhz, 0, 0) / 1000
 static PlatRMutex g_pl;
 static VkSwapchainKHR g_sc;
 static VkFormat g_sc_fmt;
-static int g_sc_hdr;                        // HDR10 (AOC_HDR, vk_hdr.c): PQ code values in Rec. 2020
+static int g_sc_hdr;                        // HDR10 (ACR_HDR, vk_hdr.c): PQ code values in Rec. 2020
 static VkExtent2D g_sc_ext;
 static int g_scaler;                        // the last present: 0 the game image 1:1, 1 scaled by the blit, 2 by FSR
 static uint32_t g_sc_n;
@@ -135,7 +135,7 @@ static int g_cap_w, g_cap_h, g_cap_valid;
 static int g_flip_on;            // vk_present_blit submitted the blit of swapchain image g_flip_idx; vk_present_flip presents it
 static uint32_t g_flip_idx;
 
-// ---- AOC_FLIGHT thumbnails (flight.c; g_pl): each present also blits the swapchain image down into slot frame % g_th_n
+// ---- ACR_FLIGHT thumbnails (flight.c; g_pl): each present also blits the swapchain image down into slot frame % g_th_n
 // of a host-visible ring. A slot's tag names the frame it holds complete; recording a new frame clears the tag first,
 // and the tag is set once the fence of that present has signalled.
 #define TH_BYTES ((VkDeviceSize)FLIGHT_THUMB_W * FLIGHT_THUMB_H * 4)
@@ -228,16 +228,15 @@ int gfx_window_focused(void) { return g_focused; }
 unsigned gfx_window_focus_messages(void) { return (unsigned)g_focus_msgs; }
 
 // Present path (g_pl held): a settings change (cfg_version) reaches the window thread, which applies a changed size or
-// fullscreen; a changed AOC_VK_PRESENT rebuilds the swapchain at this present.
+// fullscreen; a changed ACR_VK_PRESENT rebuilds the swapchain at this present.
 static void window_settings_live(void) {
     static unsigned seen;
     static int started;
-    static char present[16];   // the AOC_VK_PRESENT the swapchain was made with
+    static char present[16];   // the ACR_VK_PRESENT the swapchain was made with
     unsigned v = cfg_version();
     if (started && v == seen) return;
     seen = v;
-    res_fov_live();
-    const char *e = cfg_value("AOC_VK_PRESENT");
+    const char *e = cfg_value("ACR_VK_PRESENT");
     if (!started || strncmp(e, present, sizeof present - 1)) {
         snprintf(present, sizeof present, "%s", e);
         if (started) plat_xchg32(&g_dirty, 1);
@@ -247,10 +246,14 @@ static void window_settings_live(void) {
 }
 
 // ---- swapchain
-static const char *g_present_got = "";   // the AOC_VK_PRESENT value of the mode the swapchain got; "" before one
+static const char *g_present_got = "";   // the ACR_VK_PRESENT value of the mode the swapchain got; "" before one
 
+// Mailbox, the default, is missing on some drivers (AMD's on Windows): FIFO_RELAXED takes its place where the surface
+// has it, a vsync that shows a frame that missed its refresh at once (with a tear) instead of holding it for the next,
+// so a GPU-bound 50 fps on a 60 Hz screen does not judder between 60 and 30. FIFO otherwise, which every driver has.
+// The modes the surface offers go to the log once, for reports from other graphics cards.
 static VkPresentModeKHR pick_present_mode(VkPhysicalDevice pd) {
-    const char *e = cfg_value("AOC_VK_PRESENT");
+    const char *e = cfg_value("ACR_VK_PRESENT");
     VkPresentModeKHR want = !strcmp(e, "mailbox") ? VK_PRESENT_MODE_MAILBOX_KHR
                           : !strcmp(e, "immediate") ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
     uint32_t n = 0;
@@ -259,18 +262,86 @@ static VkPresentModeKHR pick_present_mode(VkPhysicalDevice pd) {
     if (n > 16) n = 16;
     vkGetPhysicalDeviceSurfacePresentModesKHR(pd, g_surface, &n, m);
     VkPresentModeKHR got = VK_PRESENT_MODE_FIFO_KHR;
-    for (uint32_t i = 0; i < n; i++) if (m[i] == want) got = want;
-    const char *name = got == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : got == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate" : "fifo";
+    int relaxed = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (m[i] == want) got = want;
+        if (m[i] == VK_PRESENT_MODE_FIFO_RELAXED_KHR) relaxed = 1;
+    }
+    if (got != want && want == VK_PRESENT_MODE_MAILBOX_KHR && relaxed) got = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+    static const char *const names[] = {"immediate", "mailbox", "fifo", "fifo_relaxed"};   // VkPresentModeKHR 0..3
+    const char *name = names[got];
     __atomic_store_n(&g_present_got, name, __ATOMIC_RELEASE);
+    static int listed;
+    if (!listed) {
+        listed = 1;
+        char list[128] = "";
+        for (uint32_t i = 0; i < n; i++) {
+            size_t k = strlen(list);
+            if (m[i] <= 3) snprintf(list + k, sizeof list - k, "%s%s", k ? " " : "", names[m[i]]);
+            else snprintf(list + k, sizeof list - k, "%s%d", k ? " " : "", (int)m[i]);   // an extension's mode
+        }
+        rt_log("gfx: the surface offers present modes %s", list);
+    }
     static int logged = -1;   // the mode last logged: a change from the menu shows in the log
     if ((int)got != logged) {
         logged = (int)got;
-        rt_log("gfx: present mode %s (AOC_VK_PRESENT=%s)", name, e);
+        rt_log("gfx: present mode %s (ACR_VK_PRESENT=%s)", name, e);
     }
     return got;
 }
 
 const char *gfx_window_present_mode(void) { return __atomic_load_n(&g_present_got, __ATOMIC_ACQUIRE); }
+
+// ---- ACR_TRACE=present, with VK_KHR_present_wait: when each frame reached the screen. Every present carries an ID
+// (VkPresentIdKHR); a thread waits on them in order (vkWaitForPresentKHR) and takes the time each one returns, and
+// every 300 frames the log gets how many refreshes of the display the frames stayed on screen. A steady 30 fps on a
+// 240 Hz monitor is 8 each; frames of 7 and 9 in turn are a stutter (or the waiting thread woke late once: the counts
+// are noisy, compare runs, not single windows). The swapchain is replaced or destroyed under g_pw_mx, which the waiter
+// holds while it waits (at most 50 ms).
+static PlatMutex g_pw_mx = PLAT_MUTEX_INIT;
+static uint64_t g_pw_id;          // the last present ID handed out (g_pl)
+static uint64_t g_pw_first;       // the first ID presented on the current swapchain (g_pw_mx)
+static int g_pw_thread;
+
+static void pw_main(void *arg) {
+    (void)arg;
+    uint64_t want = 0, last_t = 0, hist[16] = {0}, n = 0;
+    VkSwapchainKHR sc = VK_NULL_HANDLE;
+    PFN_vkWaitForPresentKHR wait_present =
+        (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(vk_ctx()->device, "vkWaitForPresentKHR");
+    if (!wait_present) return;
+    for (;;) {
+        plat_mutex_lock(&g_pw_mx);
+        if (g_sc != sc || want < g_pw_first) sc = g_sc, want = g_pw_first, last_t = 0;
+        uint64_t top = __atomic_load_n(&g_pw_id, __ATOMIC_ACQUIRE);
+        VkResult r = VK_NOT_READY;
+        if (sc && want && want <= top) r = wait_present(vk_ctx()->device, sc, want, 50000000ull);
+        plat_mutex_unlock(&g_pw_mx);
+        if (r == VK_SUCCESS) {
+            uint64_t t = kern_now_ns();
+            double hz = gfx_window_refresh_hz();
+            if (last_t && hz > 0) {
+                int k = (int)lround((double)(t - last_t) * 1e-9 * hz);
+                hist[k < 0 ? 0 : k > 15 ? 15 : k]++;
+                if (++n == 300) {
+                    char line[256];
+                    int o = 0;
+                    for (int i = 0; i < 16; i++)
+                        if (hist[i]) o += snprintf(line + o, sizeof line - (size_t)o, " %d:%llu", i, (unsigned long long)hist[i]);
+                    rt_log("present: on screen over 300 frames, refreshes of %.2f Hz per frame (count):%s", hz, line);
+                    memset(hist, 0, sizeof hist);
+                    n = 0;
+                }
+            }
+            last_t = t;
+            want++;
+        } else if (r == VK_TIMEOUT || r == VK_NOT_READY) {
+            if (r == VK_NOT_READY) plat_sleep_ms(1);
+        } else {
+            want++;   // out of date, lost: the next one
+        }
+    }
+}
 
 // Queues the present of a blit vk_present_blit left waiting (g_pl held). A swapchain rebuild and the next blit flush it
 // first; the device release drops it.
@@ -281,9 +352,21 @@ static void flip_locked(void) {
     VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1,
                            .pWaitSemaphores = &g_render_done[g_flip_idx], .swapchainCount = 1, .pSwapchains = &g_sc,
                            .pImageIndices = &g_flip_idx};
+    VkPresentIdKHR pid = {.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1};
+    uint64_t id = 0;
+    if (vk_ctx()->has_present_wait && (rt_trace & RT_TRACE_PRESENT)) {
+        id = g_pw_id + 1;
+        pid.pPresentIds = &id;
+        pi.pNext = &pid;
+        if (!g_pw_thread) {
+            g_pw_thread = 1;
+            plat_thread_spawn(pw_main, NULL, "acr present wait", 0);
+        }
+    }
     vk_queue_lock();
     VkResult r = vkQueuePresentKHR(vk_ctx()->gfx_queue, &pi);
     vk_queue_unlock();
+    if (id) __atomic_store_n(&g_pw_id, id, __ATOMIC_RELEASE);
     vk_device_fault_report(r);
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) plat_xchg32(&g_dirty, 1);
 }
@@ -315,7 +398,7 @@ static int create_swapchain(void) {
     vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, fmts);
     if (!nf) return 0;
     // UNORM: the present writes the bytes the game wrote, with no sRGB encode (its draw reads an sRGB picture through a
-    // UNORM view, present_image). AOC_HDR: HDR10 when the surface offers it.
+    // UNORM view, present_image). ACR_HDR: HDR10 when the surface offers it.
     VkSurfaceFormatKHR sf = fmts[0];
     int hdr = vk_hdr_surface_format(fmts, nf, &sf), found = hdr;
     for (uint32_t i = 0; i < nf && !found; i++)
@@ -326,6 +409,8 @@ static int create_swapchain(void) {
     if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
     if (count > 8) count = 8;
 
+    plat_mutex_lock(&g_pw_mx);   // the present-wait thread is not waiting on the old swapchain
+    g_pw_first = g_pw_id + 1;
     vk_queue_lock();
     vkDeviceWaitIdle(c->device);
     VkSwapchainKHR old = g_sc;
@@ -342,6 +427,7 @@ static int create_swapchain(void) {
         rt_log("gfx: vkCreateSwapchainKHR failed (%d)", (int)r);
         g_sc = old;
         vk_queue_unlock();
+        plat_mutex_unlock(&g_pw_mx);
         return 0;
     }
     for (uint32_t i = 0; i < g_sc_n; i++) {
@@ -350,6 +436,7 @@ static int create_swapchain(void) {
         g_sc_view[i] = VK_NULL_HANDLE;
     }
     if (old) vkDestroySwapchainKHR(c->device, old, NULL);
+    plat_mutex_unlock(&g_pw_mx);
     g_sc_fmt = sf.format;
     g_sc_hdr = hdr;
     vk_hdr_set_active(hdr);
@@ -543,12 +630,12 @@ static void save_capture(const char *path) {
 }
 
 // The rectangle {x, y, w, h} of a dw x dh swapchain image the cw x ch picture goes into: the whole image with
-// AOC_ASPECT=stretch, else (fit, the default) the largest one of the picture's own aspect ratio, centred (a 16:9 picture
+// ACR_ASPECT=stretch, else (fit, the default) the largest one of the picture's own aspect ratio, centred (a 16:9 picture
 // on the Steam Deck's 1280x800 screen gets bars of 40 rows above and below; a 16:9 picture in a 21:9 window, bars at the
 // sides).
 void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]) {
     out[0] = out[1] = 0, out[2] = dw, out[3] = dh;
-    if (cw <= 0 || ch <= 0 || !strcmp(cfg_value("AOC_ASPECT"), "stretch")) return;
+    if (cw <= 0 || ch <= 0 || !strcmp(cfg_value("ACR_ASPECT"), "stretch")) return;
     if ((int64_t)dw * ch > (int64_t)dh * cw) out[2] = (int)(((int64_t)dh * cw + ch / 2) / ch);   // window wider: pillarbox
     else out[3] = (int)(((int64_t)dw * ch + cw / 2) / cw);                                        // taller: letterbox
     // A side of the window's parity keeps the two bars equal; a picture one pixel short of the window fills it
@@ -564,11 +651,16 @@ static VkFormat unorm_view_format(VkFormat fmt) {
     return srgb ? twin : fmt;
 }
 
+// The last picture presented, for vk_present_again (under g_pl)
+static struct { VkImage src; VkImageLayout layout; VkFormat fmt; int w, h, crop[4], has_crop; } g_last;
+
 static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer) {
     int general = layout == VK_IMAGE_LAYOUT_GENERAL;
     gfx_window_start();
     VkCtx *c = vk_ctx();
     plat_rmutex_lock(&g_pl);
+    g_last.src = src, g_last.layout = layout, g_last.fmt = fmt, g_last.w = w, g_last.h = h, g_last.has_crop = crop != NULL;
+    if (crop) memcpy(g_last.crop, crop, sizeof g_last.crop);
     flip_locked();
     if (!g_sc || plat_cas32(&g_dirty, 0, 0)) {
         if (!wsys_minimized() && !create_swapchain() && !g_sc) goto out;
@@ -611,13 +703,13 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
                      g_sc_ext.height, cw, ch, g_scaler};
     int overlay = g_sc_view[idx] &&
                   menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
-    // AOC_PRESENT_SHOT=<frame>[:<path>]: the swapchain image of that present as a PNG (what the window shows: colour
+    // ACR_PRESENT_SHOT=<frame>[:<path>]: the swapchain image of that present as a PNG (what the window shows: colour
     // adjustment, upscale and the menu overlay included), default present_shot.png beside the executable's cwd.
     static int ps_state = -1;
     static uint64_t ps_frame;
     static char ps_path[512] = "present_shot.png";
     if (ps_state < 0) {
-        const char *e = cfg_get("AOC_PRESENT_SHOT");
+        const char *e = cfg_get("ACR_PRESENT_SHOT");
         ps_state = e && *e;
         if (ps_state) {
             ps_frame = strtoull(e, NULL, 10);
@@ -653,7 +745,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     // colour space shows them so. Reading it as sRGB (a blit, a view of its own format) decoded it to linear values,
     // which the swapchain then showed as if encoded: grass at 163, 203, 155 in the game's image came out 92, 162, 81.
     VkFormat vfmt = unorm_view_format(fmt);
-    // Colour adjustment (AOC_COLOR_*, vk_color.c), or on an HDR10 swapchain the PQ encode (vk_hdr.c; the adjustment is
+    // Colour adjustment (ACR_COLOR_*, vk_color.c), or on an HDR10 swapchain the PQ encode (vk_hdr.c; the adjustment is
     // for SDR; the encode wants light, so it reads the picture in its own format): a copy of the crop takes the game
     // image's place below
     VkImage graded = !general ? VK_NULL_HANDLE : g_sc_hdr ? vk_hdr_encode(cb, slot, src, fmt, rect)
@@ -662,7 +754,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     VkFormat pfmt = graded ? VK_FORMAT_R16G16B16A16_SFLOAT : vfmt;
     int pw = graded ? cw : w, ph = graded ? ch : h;
     int prect[4] = {graded ? 0 : cx, graded ? 0 : cy, cw, ch};
-    // FSR (AOC_UPSCALER) when the picture's rectangle is larger than the crop: its output, of the rectangle's size,
+    // FSR (ACR_UPSCALER) when the picture's rectangle is larger than the crop: its output, of the rectangle's size,
     // takes the picture's place
     VkImage up = general ? vk_fsr_record(cb, slot, psrc, pfmt, pw, ph, prect, (uint32_t)to[2], (uint32_t)to[3])
                          : VK_NULL_HANDLE;
@@ -794,6 +886,12 @@ void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int
     present_image(src, layout, fmt, w, h, crop, 1);
 }
 
+void vk_present_again(void) {
+    plat_rmutex_lock(&g_pl);
+    if (g_last.src) present_image(g_last.src, g_last.layout, g_last.fmt, g_last.w, g_last.h, g_last.has_crop ? g_last.crop : NULL, 0);
+    plat_rmutex_unlock(&g_pl);
+}
+
 void vk_present_flip(void) {
     plat_rmutex_lock(&g_pl);
     flip_locked();
@@ -835,7 +933,10 @@ void gfx_window_release_vk(void) {
             g_sc_view[i] = VK_NULL_HANDLE;
         }
         if (g_pool) vkDestroyCommandPool(c->device, g_pool, NULL);
+        plat_mutex_lock(&g_pw_mx);
         if (g_sc) vkDestroySwapchainKHR(c->device, g_sc, NULL);
+        g_sc = VK_NULL_HANDLE;
+        plat_mutex_unlock(&g_pw_mx);
         if (g_surface) vkDestroySurfaceKHR(c->instance, g_surface, NULL);
         g_sc = VK_NULL_HANDLE; g_surface = VK_NULL_HANDLE; g_pool = VK_NULL_HANDLE; g_sc_n = 0;
         g_started = 0;     // the window and its thread stay; the next gfx_window_start makes a new surface

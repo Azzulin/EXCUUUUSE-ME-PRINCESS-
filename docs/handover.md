@@ -121,6 +121,19 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 
+- **Release v0.3.9 publicada (2026-11-29, sessão 23 parte 4)**: <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/releases/tag/v0.3.9>.
+  `migracao-acr` levada ao `main` por fast-forward e empurrada; tag `v0.3.9` (as tags da base são `v0.x-alpha`, só a
+  nossa foi empurrada). Pacotes: Windows 72,2 MB (sha256 `73ba4008…`), Linux 5,9 MB (`b749796c…`), conferidos (migração,
+  tradutores win/linux, hactool, nada do jogo). Avisos postados nas #17, #23 e #26 (pedido de confirmação; #17 e #26
+  abertas até alguém confirmar). **Como foi feito o pacote** (para a próxima): hactool 1.4.0 oficial em
+  `toolchain/hactool-1.4.0-win/` e `toolchain/hactool-1.4.0/hactool-1.4.0/` (ignorados); no WSL, links
+  `~/AgeOfCalamityRecomp-build -> ~/acr-build` e `~/.venvs/AgeOfCalamityRecomp -> ~/.venvs/aoc` (nomes que o
+  `make_release.py` espera); o Windows não tem o SDK do .NET, então o `xlate.exe` sai do WSL como no `s_winxlate`
+  (publish win-x64 autocontido, arquivo único) em `C:/AgeOfCalamityRecomp-win/host`; depois
+  `C:/msys64/ucrt64/bin/python3.exe tools/make_release.py --wsl-distro archlinux --win-xlate C:/AgeOfCalamityRecomp-win/host`.
+  Pelo `wsl.exe`, variáveis de shell no comando são expandidas antes: rodar um script (`wsl -- bash arquivo.sh`) e usar
+  `MSYS_NO_PATHCONV=1` no Git Bash.
+
 - **Sessão 23 (2026-11-29), parte 2: MIGRAÇÃO para a base AgeOfCalamityRecomp 0.3.9 na branch `migracao-acr`
   (sem push, sem release).** Decisões do dono: o projeto passa a ser GPL-3.0 ou posterior (commit `4e43611` no
   `main`) e a base passa a ser o código do `eliasm4r/AgeOfCalamityRecomp`, que começou da nossa 0.1.5 (o primeiro

@@ -1588,3 +1588,9 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
 - Deck: `dist` da base gerado no WSL (sysroot sniper baixado, xlate compilado com .NET 10), enviado por SSH, migração
   da `aoc-deck` (romfs movido), selftest e 2 corridas de 110-120 s com o save do dono a 30,0 fps (pior quadro 42 ms).
 - README, GUIA, GUIDE e `problema.yml` reescritos para o instalador da base. Commits `afbe28b` e `20bd6fd`, sem push.
+
+## Sessão 23, parte 4 — 2026-11-29 (notebook): release v0.3.9
+
+- Versão 0.3.9 (a da base). `main` avançado até a migração e empurrado; tag `v0.3.9`; release publicada com os
+  pacotes Windows (72,2 MB) e Linux (5,9 MB) e notas bilíngues. Avisos nas issues #17, #23 e #26.
+- Ambiente do pacote registrado no handover (hactool baixado, links no WSL, `xlate.exe` feito no WSL).

@@ -1541,3 +1541,25 @@ mediana dos piores por segundo 0,6 ms do começo ao fim. O WAV (`tools/audio_dum
 
 **Falta:** mandar o binário ao Deck (estava fora do ar no fim da sessão) e o dono jogar 60 min com menus; o log deve
 mostrar `aud_underruns`, `aud_bursts` e `aud_aux_bad` perto de zero.
+
+## Sessão 23 — 2026-11-29 (notebook): levantamento das issues desde 24/11
+
+Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a nova #26), mais os anexos novos: o
+`aoc-report.zip` da #26 e o `aoc.log` da corrida que deu certo na #23.
+
+- **#23: o gravador é a causa provável da perda de dispositivo na NVIDIA.** Com `vk_recorder = 0` e `crumb_draws = 1`
+  a cinemática do Daruk passou. O log não tem gravador nem FATAL. O dono fechou a #23 em 26/11 e apontou a #17 para
+  ela. O teste mudou as duas chaves juntas, então ainda falta uma corrida só com `vk_recorder = 0`.
+- **#26 (nova):** mesmo usuário, missão "Atravesse o vulcão". Mesma assinatura nos dois logs que caíram (breadcrumb
+  no início de uma parte, `write invalid at 0`, `upload submit failed (-4)` logo depois da primeira vibração), e as
+  mesmas duas linhas resolvem. É o segundo ponto da história travado pelo mesmo defeito.
+- **#24:** um terceiro comentou que as versões do jogo não batem (o que já se suspeitava). **#13:** relato de 60 fps
+  que não pega e menção a outro projeto de recompilação do jogo. **#25:** fechada pelo autor, sem relatório.
+- **Causa da perda de dispositivo achada e corrigida:** `vkCmdDrawIndirect` sem wrapper no `runtime/vk_rec.h` (o draw
+  indireto não indexado ia direto ao driver, fora de ordem com a thread de gravação). A pista veio do changelog do
+  AgeOfCalamityRecomp 0.3.0. Varredura de todos os `vkCmd*` do runtime contra os wrappers: nenhum outro vazamento.
+  Compilado no WSL (`dist.ninja`); falta a confirmação de um tester. Nenhuma resposta foi postada nas issues.
+- **AgeOfCalamityRecomp** (`eliasm4r`, GPL-3.0, 0.3.9): começou da nossa 0.1.5 e tem 60 fps, ultrawide, 1440p/4K,
+  FSR 3.1, co-op, otimizações de upload e de shaders. **Decisões do dono:** o projeto passa a ser GPL-3.0 ou posterior
+  (`LICENSE` com a permissão adicional da DLSS, README, guias, `THIRD_PARTY_NOTICES.md` e AGENTS.md atualizados) e a
+  base passa a ser o código deles, com os nossos extras reaplicados por cima. Clonado em `refs/eliasm4r-aoc`.

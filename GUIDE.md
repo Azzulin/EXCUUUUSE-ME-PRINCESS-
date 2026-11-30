@@ -257,5 +257,5 @@ Before opening a new problem, check the list for one like yours. **Never attach 
 ## Legal
 
 Use only a copy you own, dumped from your own console. This project contains no game code, data or keys, and it is
-not affiliated with Nintendo or Koei Tecmo. The project's own code is under the [MIT licence](LICENSE); the components
+not affiliated with Nintendo or Koei Tecmo. The project's own code is under the [GPL-3.0 or later](LICENSE); the components
 it uses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

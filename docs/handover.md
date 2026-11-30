@@ -121,6 +121,35 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 
+- **Sessão 23 (2026-11-29): levantamento das issues desde 24/11. A perda de dispositivo na NVIDIA tem causa
+  confirmada pelo usuário: o gravador (`vk_rec`).** Nenhuma issue foi respondida ou fechada nesta sessão.
+  1. **#23 (fechada pelo dono em 26/11) e #17: o teste pedido resolveu.** Com `vk_recorder = 0` e `crumb_draws = 1` a
+     cinemática do Daruk passou (RTX 3060). O `aoc.log` anexado não tem a linha `vk_rec: ... recorder thread`, tem
+     `a GPU breadcrumb before every draw and dispatch` e não tem FATAL. A #17 continua aberta, só com o link para a #23.
+     **Ressalva:** o teste mudou duas coisas juntas. O breadcrumb por draw também muda a ordem e o tempo do trabalho na
+     GPU e pode esconder uma corrida, então a prova isolada ainda é uma corrida só com `vk_recorder = 0`.
+  2. **#26 (nova, 29/11, mesmo usuário da #23): crash ao iniciar a missão "Atravesse o vulcão" (Daruk, Death
+     Mountain).** As mesmas duas linhas resolvem. Os dois logs anexados são das corridas que caíram (gravador ligado)
+     e repetem a assinatura da #23: `hid: first non-zero vibration`, breadcrumb no "início de uma parte da submissão"
+     (24296 e 5705), `device fault address 0: write invalid at 0`, `FATAL: vk: upload submit failed (-4)`. Ryzen 5
+     5600GT + RTX 3060, driver 32.0.16.2140, 0.1.6, DLSS performance, mod de tradução. O `aoc.ini` anexado já está sem
+     as duas linhas.
+     **Causa achada e corrigida (commit desta sessão, sem release):** `vkCmdDrawIndirect` não tinha wrapper no
+     `runtime/vk_rec.h`. O draw indireto não indexado (`vk_exec_draw.c`, ramo fora de QUADS) ia direto ao driver,
+     pela thread que submete, à frente do render pass e dos binds ainda na fila da thread de gravação. A causa é a
+     mesma que o AgeOfCalamityRecomp corrigiu na 0.3.0 (issue #5 de lá). Uma varredura de todo `vkCmd*` do runtime
+     contra os `#define` do `vk_rec.h` não achou outro vazamento: o `vkCmdSetViewport`/`SetScissor` de `vk_blit.c`
+     e `vk_hdr.c` grava no command buffer da apresentação, que a thread de gravação nunca pega. O gravador continua
+     ligado na NVIDIA. **Falta:** um tester confirmar sem as duas linhas no `aoc.ini`. **Impacto no Deck: nenhum.**
+  3. **#24 (save do Switch):** um terceiro comentou "mismatch of game version", o que reforça a suspeita (save 1.4.1 no
+     1.3.0). A decisão de não mexer em saves do Switch continua valendo.
+  4. **#13 (pacote de 60 fps da comunidade):** um usuário diz que o patch de 60 fps não pegou (22/11), e outro aponta
+     um projeto separado, `eliasm4r/AgeOfCalamityRecomp` (issue 7 de lá), que já teria 60 fps e ultrawide. Não lido,
+     e se for GPL vale a regra de só ler.
+  5. **#25:** "Error code 1" na 0.1.6, só com um print, fechada pelo próprio autor 36 s depois. Sem relatório.
+  6. **Sem novidade:** #16 (Air and Lightning), #20 (RX 580 invisível), #14/#6 (4K, DLSS), #10 (gerar sem NSPs).
+  Anexos lidos (dados não confiáveis) ficaram só na pasta temporária da sessão. Sem commit de código.
+
 - **Sessão 22 (2026-11-28): som corrompido no Deck depois de um tempo de jogo — CORRIGIDO e medido no notebook,
   falta o Deck.** Causa: o ritmo do render de áudio (`audren.c` `render_thread`) se perdia com o relógio do
   dispositivo. Mais rápido que o host, o anel secava (medido no Deck: fila de 46 → 3 ms em 3 min, underruns 6 → 90). Mais

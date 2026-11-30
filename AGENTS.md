@@ -55,9 +55,15 @@ Este repositório pode ficar público. Dados do jogo vivem fora dele e tudo deri
 
 `refs/` tem as referências (`tools/fetch_refs.sh`), somente leitura.
 
-- Copiar só código MIT, BSD, ISC, zlib ou Apache-2.0, manter o cabeçalho e adicionar linha em
+- O projeto é **GPL-3.0 ou posterior** desde a 0.1.7 (até a 0.1.6 era MIT), com a permissão adicional da seção 7
+  para a DLSS no `LICENSE`. Pode-se copiar código de qualquer licença compatível com a GPL-3.0 (MIT, BSD, ISC, zlib,
+  Apache-2.0, GPL-2.0 ou posterior, GPL-3.0), mantendo o cabeçalho e acrescentando uma linha em
   `THIRD_PARTY_NOTICES.md` com projeto, commit e arquivos.
-- yuzu, suyu, Eden, Citron e qualquer código GPL: ler para entender comportamento, escrever o nosso.
+- **AgeOfCalamityRecomp** (`eliasm4r/AgeOfCalamityRecomp`, GPL-3.0, clonado em `refs/eliasm4r-aoc`) começou da nossa
+  0.1.5: o código dele pode ser trazido direto. **Decisão do dono (2026-11-29): a base do projeto passa a ser o
+  código dele, com os nossos extras por cima** (menu pt-BR, `tools/dump_paths.py`, docs em pt-BR, leitura do
+  `aoc.ini` antigo), para puxar as próximas versões dele por merge. Os nomes passam a ser os dele (`ACR_`,
+  `settings.ini`, `game.log`).
 - Endereços do nxnative (`main+0x...`) valem para o build 1.3.0 com os build IDs de `tools/data/known-builds.json`;
   conferir os bytes originais no nosso dump antes de usar qualquer um.
 

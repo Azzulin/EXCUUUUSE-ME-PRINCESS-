@@ -114,7 +114,7 @@ Para o RomFS mesclado (só necessário a partir da Fase 2), rode também `tools\
 
 ## Licença
 
-Código do projeto sob a [licença MIT](LICENSE); código de terceiros mantém a própria licença
+Código do projeto sob a [GPL-3.0 ou posterior](LICENSE) (até a 0.1.6 era MIT), com permissão adicional para a DLSS da NVIDIA; código de terceiros mantém a própria licença
 ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). A licença não concede nada sobre o jogo.
 
 Projeto de fã, independente e sem fins comerciais, sem afiliação com a Nintendo ou a Koei Tecmo. *Hyrule Warriors*,

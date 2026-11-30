@@ -257,5 +257,5 @@ Antes de abrir um problema novo, veja se alguém já relatou o mesmo na lista. *
 ## Aviso legal
 
 Use somente uma cópia sua, extraída do seu próprio console. Este projeto não contém código, dados nem chaves do jogo e
-não tem relação com a Nintendo nem com a Koei Tecmo. O código próprio do projeto está sob a [licença MIT](LICENSE); os
+não tem relação com a Nintendo nem com a Koei Tecmo. O código próprio do projeto está sob a [GPL-3.0 ou posterior](LICENSE); os
 componentes que ele usa estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

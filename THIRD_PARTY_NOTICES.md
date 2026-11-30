@@ -1,7 +1,8 @@
 # Third-party notices
 
 Código copiado de outros projetos entra aqui, uma linha por componente, com projeto, commit, licença e onde foi usado.
-Só MIT, BSD, ISC, zlib ou Apache-2.0. Cabeçalhos originais são preservados nos arquivos.
+Só licenças compatíveis com a GPL-3.0 (o projeto é GPL-3.0 ou posterior desde a 0.1.7): MIT, BSD, ISC, zlib, Apache-2.0,
+GPL-2.0 ou posterior e GPL-3.0. Cabeçalhos originais são preservados nos arquivos.
 
 | Componente | Origem e commit | Licença | Usado em |
 |---|---|---|---|

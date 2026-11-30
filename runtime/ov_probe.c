@@ -975,8 +975,8 @@ static void probe_menu_text(void) {
     }
     CHECK(!ui_text_defined("en", UI_TEXT_COUNT) && !*ui_text_in("ru", UI_TEXT_COUNT), "an id past the catalog gives text");
     // languages without a menu translation fall back to English for it, and keep their own keyboard texts
-    CHECK(!strcmp(ui_text_in("ru", UI_MENU_CONTINUE), ui_text_in("en", UI_MENU_CONTINUE)), "ru menu text is not English");
-    static const char *const menu_langs[] = {"fr"};
+    CHECK(!strcmp(ui_text_in("de", UI_MENU_CONTINUE), ui_text_in("en", UI_MENU_CONTINUE)), "de menu text is not English");
+    static const char *const menu_langs[] = {"fr", "pt-BR", "ru", "zh-Hans"};
     for (size_t l = 0; l < sizeof menu_langs / sizeof *menu_langs; l++)
         for (int id = 0; id < (int)UI_TEXT_COUNT; id++) {
             char a[64], b[64];
@@ -994,7 +994,9 @@ static void probe_menu_text(void) {
     cfg_set("ACR_MENU_LANG", "fr");
     CHECK(!strcmp(menu_lang(), "fr") && !strcmp(menu_text(UI_MENU_CONTINUE), "Continuer"), "menu_text is not French");
     CHECK(!strcmp(menu_text(UI_MENU_TAB_LANGUAGE), "Langue"), "the Language tab is not French");
-    cfg_set("ACR_MENU_LANG", "ru");
+    cfg_set("ACR_MENU_LANG", "pt-BR");
+    CHECK(!strcmp(menu_lang(), "pt-BR") && !strcmp(menu_text(UI_MENU_TAB_LANGUAGE), "Idioma"), "menu_text is not pt-BR");
+    cfg_set("ACR_MENU_LANG", "de");
     CHECK(!strcmp(menu_lang(), "en") && menu_text(UI_MENU_CONTINUE) == ui_text_in("en", UI_MENU_CONTINUE),
           "an untranslated menu language is not English");
     cfg_set("ACR_MENU_LANG", "");

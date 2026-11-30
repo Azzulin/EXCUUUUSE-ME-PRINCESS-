@@ -209,12 +209,12 @@ def extraction_gap(nsp: Path, d: Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     extract.add_source_args(ap)
-    ap.add_argument("--keys", type=Path, help="default: prod.keys in the game folder")
+    ap.add_argument("--keys", type=Path, help="default: tools/dump_paths.py")
     args = ap.parse_args()
     game_dir = extract.game_dir_of(args)
-    if not (args.keys or game_dir):
+    keys = extract.keys_of(args, game_dir)
+    if keys is None:
         fail("--keys is needed when no game folder is given")
-    keys = args.keys or game_dir / "prod.keys"
     if OUT.exists():
         print(f"{OUT} already exists; delete it to redo it")
         return 0

@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dump_paths  # noqa: E402
 import nx  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,8 +46,17 @@ def add_source_args(ap: argparse.ArgumentParser) -> None:
 
 
 def game_dir_of(args) -> Path | None:
-    """The folder to search: --game-dir, else "Game Files" when no file was chosen on its own, else none."""
-    return args.game_dir if args.game_dir else None if args.nsp else ROOT / "Game Files"
+    """The folder to search: --game-dir, else the one tools/dump_paths.py finds (ACR_GAME_DIR, config.local.toml,
+    "Game Files") when no file was chosen on its own, else none."""
+    return args.game_dir if args.game_dir else None if args.nsp else dump_paths.game_dir()
+
+
+def keys_of(args, game_dir: Path | None) -> Path | None:
+    """--keys, else the prod.keys tools/dump_paths.py finds (ACR_KEYS, config.local.toml, the game folder, Keys/ next
+    to it); None with neither a key file nor a game folder."""
+    if args.keys:
+        return args.keys
+    return dump_paths.keys_file(game_dir) if game_dir else None
 
 
 def package_paths(game_dir: Path | None, nsps=()) -> list[Path]:
@@ -67,17 +77,24 @@ def sources_text(game_dir: Path | None, nsps=()) -> str:
 
 
 def scan(paths: list[Path], keys: dict) -> list[dict]:
-    """Each package of paths (package_paths) identified by its contents."""
+    """Each package of paths (package_paths) identified by its contents. A package that does not open (another game
+    with a personalised ticket, a key the file lacks, a truncated file) gets the role "unreadable" and its reason,
+    without stopping the scan: the folder may be shared with other games (a RecompHub GamesFiles folder)."""
     found = []
     for path in paths:
-        with path.open("rb") as f:
-            kind, entries = nx.container_entries(f, path.stat().st_size)
-            tickets = nx.common_tickets(f, entries)
-            ncas = nx.nca_inventory(f, entries, keys)
-            try:
-                cnmt = nx.package_version(f, ncas, keys, tickets)
-            except ValueError:
-                cnmt = None
+        try:
+            with path.open("rb") as f:
+                kind, entries = nx.container_entries(f, path.stat().st_size)
+                tickets = nx.common_tickets(f, entries)
+                ncas = nx.nca_inventory(f, entries, keys)
+                try:
+                    cnmt = nx.package_version(f, ncas, keys, tickets)
+                except ValueError:
+                    cnmt = None
+        except (ValueError, OSError) as e:
+            found.append({"path": path, "container": path.suffix.lower()[1:], "role": "unreadable", "title_id": "?",
+                          "version": None, "ncas": [], "tickets": 0, "error": str(e)})
+            continue
         meta = [n for n in ncas if n.content_type == 1]
         package_tid = cnmt[0] if cnmt else meta[0].title_id if meta else (ncas[0].title_id if ncas else "?")
         version = cnmt[1] if cnmt else None
@@ -99,6 +116,8 @@ def describe(pkgs: list[dict]) -> None:
     for p in pkgs:
         version = "" if p["version"] is None else f"v{p['version']}  "
         print(f"[{p['role']:8s}] {p['title_id']}  {version}{p['path'].name}")
+        if p.get("error"):
+            print(f"         did not open: {p['error']}")
         for n in p["ncas"]:
             secs = ", ".join(f"{i}:{n.section_kind(i)}" for i in n.sections())
             print(f"         {n.content_name:10s} {n.size / 2**20:10.1f} MiB  keygen 0x{n.key_generation:02x}"
@@ -111,6 +130,11 @@ def cmd_inventory(args, keys) -> int:
     roles = [p["role"] for p in pkgs]
     # Each problem also goes out as a "@@PROBLEM <code> <detail>" line, which tools/make_build.py words for the player.
     problems = []
+    # Without the base or the update and with packages that did not open, the likely cause is prod.keys (another
+    # console's, or too old) rather than a missing file: that problem comes first, the one make_build.py shows.
+    unreadable = roles.count("unreadable")
+    if unreadable and (roles.count("base") != 1 or not roles.count("update")):
+        problems.append(("unreadable", unreadable, f"{unreadable} package(s) did not open; check prod.keys"))
     if roles.count("base") != 1:
         problems.append(("base", roles.count("base"), f"expected 1 base game, found {roles.count('base')}"))
     if roles.count("update") > 1:
@@ -253,11 +277,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=("inventory", "exefs", "romfs-list", "romfs-index", "hactool-home"))
     add_source_args(ap)
-    ap.add_argument("--keys", type=Path, default=ROOT / "Game Files" / "prod.keys")
+    ap.add_argument("--keys", type=Path, default=None, help="default: tools/dump_paths.py")
     ap.add_argument("--work", type=Path, default=ROOT / "build" / "v130")
     ap.add_argument("--base-only", action="store_true", help="ExeFS of base 1.0.0 instead of the update")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args(argv)
+    args.keys = keys_of(args, game_dir_of(args))
+    nx.require(args.keys is not None, "--keys is needed when no game folder is given")
+    nx.require(args.keys.is_file(), f"prod.keys not found (looked for {args.keys} and Keys/ next to the game folder)")
     keys = nx.load_keys(args.keys)
     if args.command == "inventory":
         return cmd_inventory(args, keys)

@@ -121,6 +121,32 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 
+- **Sessão 23 (2026-11-29), parte 2: MIGRAÇÃO para a base AgeOfCalamityRecomp 0.3.9 na branch `migracao-acr`
+  (sem push, sem release).** Decisões do dono: o projeto passa a ser GPL-3.0 ou posterior (commit `4e43611` no
+  `main`) e a base passa a ser o código do `eliasm4r/AgeOfCalamityRecomp`, que começou da nossa 0.1.5 (o primeiro
+  commit dele, `b925581`, difere da nossa `v0.1.5` em 24 arquivos pequenos). Ele já tem 60 fps (e 120/144/240
+  experimentais) com as correções de cutscene, cursor, hit-stop, Magnesis e Stasis; ultrawide 21:9/32:9; resolução
+  do jogo 1440p e 4K e render scale até 200 % (pools de textura que crescem); FSR 3.1 (FidelityFX, MIT); co-op com
+  segundo controle; resolução dinâmica desligável; upload só das faixas descarregadas (de ~115 para ~20 MiB por
+  quadro a 1080p); variantes de shader pré-traduzidas (fim da travada do primeiro quadro de batalha); instalador
+  `setup/` no lugar do nosso launcher C++.
+  - **Merge** `36714c3` (`--allow-unrelated-histories` com o remoto `acr`): código da base; LICENSE, README, guias e
+    `docs/` nossos. Removidos o `launcher/` C++, `aoc.rc`, `restbl`, `ov_zstd`, `camera_speed`, os backends SDL do
+    imgui (a base os tirou) e `audio_dump.py`/`elfdeps.py` (dependiam do nosso áudio e empacotador; recuperáveis em
+    `4e43611`). Links de relatório, do RecompLauncher e do CONTRIBUTING apontam para o nosso repositório; sem o
+    `FUNDING.yml` deles; nosso formulário de issue bilíngue (`problema.yml`) mantido.
+  - **Extras reaplicados por cima** (commit seguinte ao merge): `tools/dump_paths.py` ligado a `extract.game_dir_of`/
+    `keys_of`, `make_build.py`, `build.py` (passo extract), `merge_romfs`, `extract_dlc` e censos (aceita `ACR_` e
+    `AOC_`); inventário tolerante a pacotes de outros jogos que não abrem (papel `unreadable`, problema
+    `p_unreadable`), testado na pasta do RecompHub; `config.example.toml` nosso (seção `[dump]`; o da base não era
+    lido por nada); menu em **pt-BR completo** (378 traduções da 0.1.5 cujo inglês não mudou + 139 novas) e
+    **russo e chinês simplificado parciais** (378 de 517, o resto cai no inglês); fonte do menu sem `#embed` e CPUID
+    direto no `sha256.c` (build no clang 18 do Ubuntu, correções da nossa 0.1.6).
+  - **Fica para depois:** README/GUIA/GUIDE reescritos para o instalador da base; traduzir os 139 ids que faltam em
+    russo e chinês; migrar quem já testa (o `aoc.ini` vira `settings.ini`, saves em `profile/`); a medição da thread
+    principal e as colunas de áudio do CSV (`b57d7c0`, `949bcb3`), se ainda fizerem falta depois do áudio novo da
+    base (0.3.6/0.3.7); confirmar no Deck. A correção do `vkCmdDrawIndirect` já vem na base.
+
 - **Sessão 23 (2026-11-29): levantamento das issues desde 24/11. A perda de dispositivo na NVIDIA tem causa
   confirmada pelo usuário: o gravador (`vk_rec`).** Nenhuma issue foi respondida ou fechada nesta sessão.
   1. **#23 (fechada pelo dono em 26/11) e #17: o teste pedido resolveu.** Com `vk_recorder = 0` e `crumb_draws = 1` a

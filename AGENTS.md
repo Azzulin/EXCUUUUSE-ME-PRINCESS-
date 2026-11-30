@@ -8,12 +8,16 @@ do jogo, extraída do próprio console.
 
 1. **[docs/handover.md](docs/handover.md)** — estado atual, decisões tomadas, máquinas e pastas, próximos passos e
    armadilhas já encontradas. Leia antes de qualquer tarefa.
-2. [docs/plano.md](docs/plano.md) — fases com portões de aceitação (o que já está marcado e o que falta).
-3. [docs/aoc.md](docs/aoc.md) — fatos medidos no dump (números, endereços, censos). Fonte de verdade sobre o jogo.
-4. [docs/building.md](docs/building.md) — como extrair, gerar o C e compilar (`build.bat` / `tools/build.py`).
-5. [docs/arquitetura.md](docs/arquitetura.md), [docs/levantamento.md](docs/levantamento.md),
+2. **[docs/NOTES.md](docs/NOTES.md)** (inglês, vem da base AgeOfCalamityRecomp) — arquitetura, mapa do código, Steam
+   Deck e fatos medidos **do código atual**; [CHANGELOG.md](CHANGELOG.md) e [CONTRIBUTING.md](CONTRIBUTING.md) também
+   são da base. Desde a migração (sessão 23, 2026-11-29) os nossos docs em pt-BR abaixo descrevem em parte a estrutura
+   anterior (launcher C++, `aoc-build`, `dist/aoc-deck`, prefixo `AOC_`): na dúvida, vale o código e o NOTES.md.
+3. [docs/plano.md](docs/plano.md) — fases com portões de aceitação (o que já está marcado e o que falta).
+4. [docs/aoc.md](docs/aoc.md) — fatos medidos no dump (números, endereços, censos). Fonte de verdade sobre o jogo.
+5. [docs/building.md](docs/building.md) — como extrair, gerar o C e compilar (`build.bat` / `tools/build.py`).
+6. [docs/arquitetura.md](docs/arquitetura.md), [docs/levantamento.md](docs/levantamento.md),
    [docs/steam-deck.md](docs/steam-deck.md), [docs/referencias.md](docs/referencias.md) — contexto e porquês.
-6. [docs/historico.md](docs/historico.md) — o que foi feito em cada sessão, com os commits.
+7. [docs/historico.md](docs/historico.md) — o que foi feito em cada sessão, com os commits.
 
 Ao terminar uma sessão de trabalho: atualize `docs/handover.md` (estado e próximos passos), acrescente o relato em
 `docs/historico.md`, registre números novos em `docs/aoc.md` e marque o que fechou em `docs/plano.md`.
@@ -21,13 +25,18 @@ Ao terminar uma sessão de trabalho: atualize `docs/handover.md` (estado e próx
 ## Como o projeto é montado
 
 - O dump fica em **`Game Files/`** na raiz (NSPs da base, update 1.3.0 e DLCs + `prod.keys`), ignorado pelo git, ou
-  fora do repositório: `tools/dump_paths.py` decide (`--game-dir`/`--keys`, `AOC_GAME_DIR`/`AOC_KEYS`,
-  `config.local.toml`; o `prod.keys` também em `Keys/` ao lado da pasta dos NSPs). No notebook do dono o dump mora no
-  RecompHub (`Documentos\RecompHub\GamesFiles` e `Documentos\RecompHub\Keys`).
-- Tudo compila **no PC, pelo WSL2** (`build.bat` na raiz, ou `tools/build.py --work ~/aoc-build` no WSL). O diretório
-  de trabalho fica no disco do Linux, nunca em `/mnt/c` ou `/mnt/d`.
-- O Steam Deck **não compila**: recebe uma pasta única `dist/aoc-deck/` copiada pelo dono (layout em
-  `docs/steam-deck.md`).
+  fora do repositório: `tools/dump_paths.py` decide (`--game-dir`/`--keys`, `ACR_GAME_DIR`/`ACR_KEYS` ou os antigos
+  `AOC_GAME_DIR`/`AOC_KEYS`, `config.local.toml`; o `prod.keys` também em `Keys/` ao lado da pasta dos NSPs). No
+  notebook do dono o dump mora no RecompHub (`Documentos\RecompHub\GamesFiles` e `Documentos\RecompHub\Keys`), pasta
+  compartilhada com outros jogos (o inventário marca os pacotes dos outros como `outro` ou `unreadable`).
+- Desenvolvimento: tudo compila **no PC, pelo WSL2** (`tools/build.py --work ~/acr-build gen guest host`, com o venv
+  `~/.venvs/aoc`; `build.bat` na raiz). O diretório de trabalho fica no disco do Linux, nunca em `/mnt/c` ou `/mnt/d`.
+  Jogadores usam o instalador da base (`setup/`, `setup.bat` ou `AgeOfCalamityRecomp Setup.exe` no pacote), que roda
+  `tools/make_build.py`. Variáveis e chaves do `settings.ini` usam o prefixo `ACR_`; o log é `logs/game.log`.
+- O Steam Deck **não compila**: recebe a pasta `dist/steamdeck/` (layout em `docs/NOTES.md`, seção Steam Deck).
+- **Sincronizar com a base:** o remoto `acr` aponta para `eliasm4r/AgeOfCalamityRecomp`; `git fetch acr` e
+  `git merge acr/main` trazem as versões novas (o histórico deles foi unido ao nosso no merge da sessão 23). Os
+  nossos extras por cima da base estão listados no handover.
 - Referências clonadas no PC do dono em `D:\Gits para projetos\` (ou em `refs/` via `tools/fetch_refs.sh`).
 
 ## Prioridades

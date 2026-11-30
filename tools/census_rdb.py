@@ -125,9 +125,11 @@ def main(argv=None) -> int:
     ap.add_argument("--budget", type=float, default=150.0)
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--dlc", action="store_true", help="also the DLC RDBs, read straight from the NSPs in --game-dir")
-    ap.add_argument("--game-dir", type=Path, default=ROOT / "Game Files")
-    ap.add_argument("--keys", type=Path, default=ROOT / "Game Files" / "prod.keys")
+    ap.add_argument("--game-dir", type=Path, default=None, help="default: tools/dump_paths.py")
+    ap.add_argument("--keys", type=Path, default=None, help="default: tools/dump_paths.py")
     args = ap.parse_args(argv)
+    import dump_paths
+    dump_paths.resolve(args)
     state = json.loads(args.state.read_text(encoding="utf-8")) if args.state.exists() else {"files": {}}
 
     if not args.report:

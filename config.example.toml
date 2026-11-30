@@ -1,20 +1,16 @@
-# Copy to config.local.toml (ignored by git) and point it at YOUR files.
-# Paths in WSL: /mnt/d/... or ~/...  (the dump can sit in 'Game Files/', ignored by git)
+# Copie para config.local.toml (ignorado pelo git) para as ferramentas acharem o dump fora do repositório.
+# Quem lê: tools/dump_paths.py (extract.py, make_build.py, merge_romfs.py, extract_dlc.py, build.py, censos).
+# Sem este arquivo vale "Game Files/" na raiz do repositório. --game-dir/--keys na linha de comando e as variáveis
+# ACR_GAME_DIR/ACR_KEYS (ou AOC_GAME_DIR/AOC_KEYS) passam na frente.
+#
+# Caminhos relativos partem da raiz do repositório. Um caminho do Windows (C:\...) funciona também no WSL (vira
+# /mnt/c/...). Use aspas simples: dentro delas a barra invertida não é escape.
 
-[input]
-# Base game 1.0.0, title id 01002B00111A2000 (NSP or XCI)
-base = '/mnt/d/Age of Calamity/Game Files/<base folder>/<file>.nsp'
-# Update 1.3.0 (v327680), title id 01002B00111A2800
-update = '/mnt/d/Age of Calamity/Game Files/<update folder>/<file>.nsp'
-# DLCs (optional)
-dlc = []   # list of DLC NSP paths (01002B00111A3001..3004)
-# YOUR console's keys. The tools read the file; the values are never printed or copied.
-keys = '/mnt/d/Age of Calamity/Game Files/prod.keys'
+[dump]
+# Pasta com os NSPs da base, do update 1.3.0 e dos DLCs (subpastas valem). Pode ter jogos de outros projetos: cada
+# pacote é identificado pelo conteúdo.
+game_dir = 'C:\Users\<voce>\Documents\RecompHub\GamesFiles'
 
-[work]
-# Extraction, generated C and builds. Keep plenty of space (estimate: 60+ GB on the PC).
-dir = 'build'
-
-[deck]
-# Finished folder that goes to the SD card
-dist = 'dist/steamdeck'
+# O prod.keys do SEU console. Opcional: sem ele, as ferramentas procuram prod.keys dentro da pasta acima e em
+# Keys\prod.keys ao lado dela. Os valores nunca são impressos nem copiados para o repositório.
+# keys = 'C:\Users\<voce>\Documents\RecompHub\Keys\prod.keys'

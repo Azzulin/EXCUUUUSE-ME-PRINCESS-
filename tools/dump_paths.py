@@ -3,8 +3,8 @@
 Os NSPs e as chaves podem morar fora do repositório, por exemplo numa pasta central de vários projetos com os NSPs em
 "GamesFiles/" e as chaves em "Keys/" lado a lado. O primeiro que existir vale:
 
-  pasta do jogo  --game-dir  →  AOC_GAME_DIR  →  game_dir do config.local.toml  →  "Game Files/" na raiz do repositório
-  prod.keys      --keys  →  AOC_KEYS  →  keys do config.local.toml  →  prod.keys dentro da pasta do jogo  →
+  pasta do jogo  --game-dir  →  ACR_GAME_DIR (ou AOC_GAME_DIR)  →  game_dir do config.local.toml  →  "Game Files/" na raiz do repositório
+  prod.keys      --keys  →  ACR_KEYS (ou AOC_KEYS)  →  keys do config.local.toml  →  prod.keys dentro da pasta do jogo  →
                  Keys/prod.keys (ou keys/) ao lado da pasta do jogo  →  Keys/prod.keys dentro dela
 
 config.local.toml (ignorado pelo git; modelo em config.example.toml), seção [dump]. Caminhos relativos partem da
@@ -23,7 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL_CONFIG = ROOT / "config.local.toml"
 DEFAULT_GAME_DIR = ROOT / "Game Files"
-ENV_GAME, ENV_KEYS = "AOC_GAME_DIR", "AOC_KEYS"
+# ACR_ é o prefixo da base (AgeOfCalamityRecomp); AOC_ é o nosso de antes e continua valendo.
+ENV_GAME, ENV_KEYS = ("ACR_GAME_DIR", "AOC_GAME_DIR"), ("ACR_KEYS", "AOC_KEYS")
 KEYS_NAME = "prod.keys"
 # Nomes da pasta de chaves ao lado da pasta dos NSPs (o Linux diferencia maiúsculas).
 KEYS_DIRS = ("Keys", "keys")
@@ -71,7 +72,7 @@ def local_config(path: Path = LOCAL_CONFIG) -> dict:
 def game_dir(cli=None, config: dict | None = None) -> Path:
     """A pasta com os NSPs."""
     config = local_config() if config is None else config
-    for value in (cli, os.environ.get(ENV_GAME), config.get("game_dir")):
+    for value in (cli, *(os.environ.get(e) for e in ENV_GAME), config.get("game_dir")):
         text = given(value)
         if text:
             return host_path(text)
@@ -90,7 +91,7 @@ def keys_file(game: Path, cli=None, config: dict | None = None) -> Path:
     """O prod.keys. Sem nenhum achado, devolve prod.keys dentro da pasta do jogo (o caminho que a mensagem de erro
     mostra)."""
     config = local_config() if config is None else config
-    for value in (cli, os.environ.get(ENV_KEYS), config.get("keys")):
+    for value in (cli, *(os.environ.get(e) for e in ENV_KEYS), config.get("keys")):
         text = given(value)
         if text:
             return host_path(text)

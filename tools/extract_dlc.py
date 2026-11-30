@@ -100,13 +100,14 @@ def copy_verified(sec: nx.SectionReader, dst: Path) -> tuple[int, str]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     extract.add_source_args(ap)
-    ap.add_argument("--keys", type=Path, default=None, help="default: prod.keys in the game folder")
+    ap.add_argument("--keys", type=Path, default=None, help="default: tools/dump_paths.py")
     ap.add_argument("--out", type=Path, default=ROOT / "build" / "v130")
     ap.add_argument("--force", action="store_true", help="extracts again even with the image on disk")
     args = ap.parse_args(argv)
     game_dir = extract.game_dir_of(args)
-    nx.require(bool(args.keys or game_dir), "--keys is needed when no game folder is given")
-    keys = nx.load_keys(args.keys or game_dir / "prod.keys")
+    keys_path = extract.keys_of(args, game_dir)
+    nx.require(keys_path is not None, "--keys is needed when no game folder is given")
+    keys = nx.load_keys(keys_path)
     args.out.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out / "dlc.json"
     try:

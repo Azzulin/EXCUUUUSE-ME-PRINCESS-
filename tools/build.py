@@ -3,7 +3,8 @@
 
 Steps (each one skips what is already done):
 
-0. `extract` — when build/v130/exefs does not exist (new machine), extracts the ExeFS from the update NSP in "Game Files/".
+0. `extract` — when build/v130/exefs does not exist (new machine), extracts the ExeFS from the update NSP (the folder
+   tools/dump_paths.py finds: "Game Files/", ACR_GAME_DIR, config.local.toml).
 1. `gen`   — recomp/gen.py: ExeFS 1.3.0 to C in <work>/generated/ (~600 MB, ~3 min).
 2. `guest` — compiles all the generated C into objects and packs them into <work>/lib/libacr_guest.a. The ~35 giant
              functions of `main` (one file of 1-7 MB of C each) get flags that cut the LLVM passes that grow
@@ -75,15 +76,22 @@ def need(tool: str) -> str:
 
 
 def step_extract(args) -> None:
-    """On a new machine the ExeFS does not exist yet: extracts it from the update NSP in "Game Files/" (tools/extract.py)."""
-    game, keys = ROOT / "Game Files", ROOT / "Game Files" / "prod.keys"
+    """On a new machine the ExeFS does not exist yet: extracts it from the update NSP (tools/extract.py). The NSPs and
+    prod.keys are where tools/dump_paths.py finds them: "Game Files/" at the root, or ACR_GAME_DIR/ACR_KEYS or the
+    [dump] section of config.local.toml (prod.keys also in Keys/ next to the NSP folder)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import dump_paths
+    config = dump_paths.local_config()
+    game = dump_paths.game_dir(None, config)
+    keys = dump_paths.keys_file(game, None, config)
     if args.exefs != ROOT / "build" / "v130" / "exefs":
         sys.exit(f"ERROR: ExeFS not found in {args.exefs}")
-    if not keys.exists() or not any(game.rglob("*.nsp")):
+    if not keys.exists() or not game.is_dir() or not any(p.suffix.lower() in (".nsp", ".xci") for p in game.rglob("*")):
         sys.exit("ERROR: the game code is not extracted yet and the dump was not found.\n"
-                 f"  Put the NSPs (base, update 1.3.0 and DLCs) and prod.keys in: {game}\n"
-                 "  (the 'Game Files' folder sits at the repository root and is ignored by git)")
-    print("extract: ExeFS missing, extracting it from update 1.3.0 in 'Game Files/'")
+                 f"  Looked for the NSPs (base, update 1.3.0 and DLCs) in {game} and prod.keys at {keys}.\n"
+                 "  Put them in 'Game Files/' at the repository root (ignored by git), or point ACR_GAME_DIR/ACR_KEYS\n"
+                 "  or config.local.toml (config.example.toml) at them.")
+    print(f"extract: ExeFS missing, extracting it from update 1.3.0 in {game}")
     subprocess.run([sys.executable, str(ROOT / "tools" / "extract.py"), "inventory"], check=True)
     subprocess.run([sys.executable, str(ROOT / "tools" / "extract.py"), "exefs"], check=True)
     subprocess.run([sys.executable, str(ROOT / "tools" / "inspect_dump.py"), "--exefs", str(args.exefs)], check=True)
@@ -318,12 +326,21 @@ def write_if_changed(path: Path, text: str) -> None:
     path.write_bytes(data)
 
 
+def font_inc(out: Path) -> None:
+    """<out>/roboto_ttf.inc: the bytes of runtime/ui/fonts/Roboto-Medium.ttf as a C list, which runtime/ui/menu.cpp
+    includes. It was #embed, which C++ has only from clang 19 on (Ubuntu 24.04 has 18: the dist step failed there)."""
+    data = (RUNTIME / "ui" / "fonts" / "Roboto-Medium.ttf").read_bytes()
+    rows = (",".join(str(b) for b in data[i:i + 32]) for i in range(0, len(data), 32))
+    write_if_changed(out / "roboto_ttf.inc", "// tools/build.py font_inc\n" + ",\n".join(rows) + "\n")
+
+
 def step_host(args, gen: Path, lib: Path) -> Path:
     """Compiles the runtime and links <work>/host/AgeOfCalamityRecomp with libacr_guest.a."""
     cc, ninja = need("clang"), need("ninja")
     out = args.work / "host"
     out.mkdir(parents=True, exist_ok=True)
     write_if_changed(out / "modules.c", module_glue(gen, args.exefs))
+    font_inc(out)
     sys.path.insert(0, str(ROOT / "tools"))
     import romfs_index
     if ROMFS_IMAGE.is_file():
@@ -473,6 +490,7 @@ def step_dist(args, gen: Path, lib: Path) -> Path:
     host = args.work / "host"   # modules.c and romfs_config.h of the host step
     host.mkdir(parents=True, exist_ok=True)
     write_if_changed(host / "modules.c", module_glue(gen, args.exefs))
+    font_inc(host)
     sys.path.insert(0, str(ROOT / "tools"))
     import romfs_index
     if not ROMFS_IMAGE.is_file():

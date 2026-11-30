@@ -208,9 +208,11 @@ def main(argv=None) -> int:
     ap.add_argument("--work", type=Path, default=ROOT / "build" / "v130")
     ap.add_argument("--budget", type=float, default=150.0)
     ap.add_argument("--dlc", action="store_true", help="also the DLC shaders, read straight from the NSPs")
-    ap.add_argument("--game-dir", type=Path, default=ROOT / "Game Files")
-    ap.add_argument("--keys", type=Path, default=ROOT / "Game Files" / "prod.keys")
+    ap.add_argument("--game-dir", type=Path, default=None, help="default: tools/dump_paths.py")
+    ap.add_argument("--keys", type=Path, default=None, help="default: tools/dump_paths.py")
     args = ap.parse_args(argv)
+    import dump_paths
+    dump_paths.resolve(args)
     state_path = args.work / "shader-census-state.json"
     state = (json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else
              {"files": {}, "keys": {}, "containers": {}, "containers_with_shaders": {}, "main_done": False})

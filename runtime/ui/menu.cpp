@@ -66,12 +66,9 @@ void diag_mark_user(void);              // diag.c: a mark in the performance log
 }
 
 // Roboto Medium (Apache-2.0, ui/fonts/LICENSE-Roboto.txt) with Latin and Cyrillic glyphs.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wc23-extensions"   // #embed in C++
 static const unsigned char roboto_ttf[] = {
-#embed "fonts/Roboto-Medium.ttf"
+#include "roboto_ttf.inc"   // tools/build.py font_inc (was #embed: clang 19)
 };
-#pragma clang diagnostic pop
 
 // ---- open state, any thread
 static std::atomic<int> g_open;     // the menu is open
@@ -741,7 +738,8 @@ static void tab_game(float scale) {
 // redraws in the new language at once (menu_text reads the setting).
 static void row_menu_lang(void) {
     static const struct { const char *code; UiTextId name; } langs[] = {
-        {"en", UI_MENU_LANGNAME_EN}, {"fr", UI_MENU_LANGNAME_FR},
+        {"en", UI_MENU_LANGNAME_EN}, {"fr", UI_MENU_LANGNAME_FR}, {"pt-BR", UI_MENU_LANGNAME_PT_BR},
+        {"ru", UI_MENU_LANGNAME_RU}, {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS},
     };
     enum { N = sizeof langs / sizeof *langs + 1 };
     const char *vals[N], *names[N];

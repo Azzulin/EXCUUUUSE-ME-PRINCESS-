@@ -136,6 +136,8 @@ TEXT = {
     "dlc_kept": "update: the DLC unpacked by the first build are kept (to add one, build from your NSP folder)",
     "prompts_failed": "WARNING: the Xbox and PlayStation button prompts could not be made ({0}); the game keeps the Switch ones",
     # what tools/extract.py inventory found wrong in the dump ("@@PROBLEM <code> <detail>")
+    "p_unreadable": "{0} of your packages could not be opened with this prod.keys: check that prod.keys comes from "
+                     "the console the game was dumped from, and is recent enough for the update",
     "p_base": "the base game (01002B00111A2000) is not among your NSPs (or there is more than one)",
     "p_update": "update 1.3.0 (01002B00111A2800) is not among your NSPs",
     "p_updates": "there is more than one update 1.3.0 among your NSPs; keep one",
@@ -1074,10 +1076,13 @@ def main() -> int:
                     help="setup for a launcher: build for this PC (Windows or Linux), print 'progress <0-1> <text>' lines")
     args = ap.parse_args()
     args.nsp = [n.expanduser() for n in args.nsp]
-    args.game_dir = args.game_dir.expanduser() if args.game_dir else None if args.nsp else ROOT / "Game Files"
+    # Without --game-dir and --nsp the folder, and without --keys the key file, come from tools/dump_paths.py
+    # (ACR_GAME_DIR/ACR_KEYS, config.local.toml, "Game Files"; prod.keys also in Keys/ next to the NSP folder).
+    import dump_paths
+    args.game_dir = args.game_dir.expanduser() if args.game_dir else None if args.nsp else dump_paths.game_dir()
     if not (args.keys or args.game_dir):
         ap.error("--keys is needed when no game folder is given")
-    args.keys = (args.keys or args.game_dir / "prod.keys").expanduser()
+    args.keys = (args.keys or dump_paths.keys_file(args.game_dir)).expanduser()
     if not args.keys.is_file() and args.keys.with_name("prod.keys.txt").is_file():   # saved by Notepad, extension hidden
         args.keys = args.keys.with_name("prod.keys.txt")
     if args.win_work is None:

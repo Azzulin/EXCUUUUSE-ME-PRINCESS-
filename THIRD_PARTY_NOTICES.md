@@ -1,7 +1,7 @@
 # Third-party notices
 
 Código copiado de outros projetos entra aqui, uma linha por componente, com projeto, commit, licença e onde foi usado.
-O projeto é GPL-3.0 ou posterior desde a 0.1.7; só entra código de licença compatível (MIT, BSD, ISC, zlib, Apache-2.0,
+O projeto é GPL-3.0 ou posterior depois da 0.1.6; só entra código de licença compatível (MIT, BSD, ISC, zlib, Apache-2.0,
 GPL-2.0 ou posterior, GPL-3.0), com os cabeçalhos originais preservados nos arquivos.
 
 | Component | Source and commit | Licence | Used in |

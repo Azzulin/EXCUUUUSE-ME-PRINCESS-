@@ -64,7 +64,7 @@ Este repositório pode ficar público. Dados do jogo vivem fora dele e tudo deri
 
 `refs/` tem as referências (`tools/fetch_refs.sh`), somente leitura.
 
-- O projeto é **GPL-3.0 ou posterior** desde a 0.1.7 (até a 0.1.6 era MIT), com a permissão adicional da seção 7
+- O projeto é **GPL-3.0 ou posterior** depois da 0.1.6 (até ela era MIT), com a permissão adicional da seção 7
   para a DLSS no `LICENSE`. Pode-se copiar código de qualquer licença compatível com a GPL-3.0 (MIT, BSD, ISC, zlib,
   Apache-2.0, GPL-2.0 ou posterior, GPL-3.0), mantendo o cabeçalho e acrescentando uma linha em
   `THIRD_PARTY_NOTICES.md` com projeto, commit e arquivos.

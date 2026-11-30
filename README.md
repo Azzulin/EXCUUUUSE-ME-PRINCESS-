@@ -2,120 +2,81 @@
 
 <a href="https://recomplauncher.com/game/excuuuuse-me-princess"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-**[English](#english)** · **[Português](#português)**
-
-## English
-
-Static recompilation of *Hyrule Warriors: Age of Calamity* (Nintendo Switch, 2020, update 1.3.0) into a native x86-64
-program with Vulkan rendering, for the **Steam Deck** first and mid-range PCs (Linux and Windows) second.
-
-> [!IMPORTANT]
-> **No game files are included.** You need your own copy, legally obtained and dumped from your own console: the base
-> game, update 1.3.0 and, optionally, the DLCs. Instructions for getting those files will not be given. The game is
-> built from your files, on your machine — the result contains the game and is for your own use only.
-
-### How to play
-
-1. Download the **launcher** package from the *Releases* page: `AoC-Recomp-<version>-Windows.zip` or
-   `AoC-Recomp-<version>-Linux.tar.gz`.
-2. Extract it to a folder with ~45 GB free and open `AoC-Launcher.exe` (Windows) or `./aoc-launcher` (Linux).
-3. Pick the folder with your NSPs (base, update **1.3.0**, DLCs). Your `prod.keys` can be in it, in a `Keys` folder
-   beside it, or anywhere you point the launcher to.
-4. Tick where you will play (this PC, the Steam Deck, or both) and click **BUILD**. The first time takes 1 to 2 hours:
-   the launcher sets up the free tools it needs (a compiler; on Windows also WSL for the Deck version) and compiles the
-   game. Then press **PLAY**, or copy the Deck folder to the Steam Deck.
-
-Requirements, the Linux and Steam Deck steps and troubleshooting: **[GUIDE.md](GUIDE.md)**.
-Found a problem? In the launcher, **Report a problem…** makes `aoc-report.zip` (logs and PC details, nothing of the
-game) and opens the form at <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/issues>
-([how to report](GUIDE.md#8-reporting-a-problem)).
+**[Português](#português)** · **[English](#english)**
 
 ## Português
 
-Recompilação estática de *Hyrule Warriors: Age of Calamity* (Nintendo Switch, 2020, versão 1.3.0) para um programa
-nativo x86-64 com renderização Vulkan, com foco no **Steam Deck** e, em segundo lugar, em PCs mid-end (Linux e
-Windows).
+*Hyrule Warriors: Age of Calamity* (Nintendo Switch, update 1.3.0) recompilado estaticamente para um programa nativo
+x86-64 com Vulkan, para PC (Windows e Linux) e **Steam Deck**. Sem emulador: o código do jogo vira C antes de jogar.
+
+Desde a sessão de 29/11/2026 o projeto usa como base o **[AgeOfCalamityRecomp](https://github.com/eliasm4r/AgeOfCalamityRecomp)**,
+que começou da nossa 0.1.5 e trouxe **60 fps** (120/144/240 experimentais), **ultrawide**, resolução até **4K**,
+**FSR 3.1**, **co-op** com dois controles, o instalador novo e várias otimizações. Por cima dele, este repositório
+mantém o **menu em português do Brasil**, o dump fora do repositório (`tools/dump_paths.py`) e as próprias correções.
 
 > [!IMPORTANT]
-> **Nenhum arquivo do jogo está incluído.** É preciso ter a sua própria cópia, obtida legalmente e extraída do seu
-> próprio console: base, update 1.3.0 e, opcionalmente, os DLCs. Instruções de como obter esses arquivos não serão
-> fornecidas. O jogo é montado a partir dos seus arquivos, na sua máquina — o resultado contém o jogo e é só para uso
-> próprio.
+> **Nenhum arquivo do jogo está incluído.** É preciso ter a sua própria cópia, extraída do seu próprio console: base,
+> update **1.3.0** e, se tiver, os DLCs, mais o `prod.keys` do console. O jogo é montado a partir dos seus arquivos, na
+> sua máquina; o resultado é só para uso próprio.
 
-### Para jogar
+**Para jogar:** baixe o `AgeOfCalamityRecomp-<versão>-Windows.zip` (ou `-Linux.tar.gz`) da página *Releases*, abra o
+**`AgeOfCalamityRecomp Setup.exe`** (ou `sh setup.sh`), escolha a pasta com os NSPs e o `prod.keys` e aperte
+**Build**. Passo a passo, Steam Deck, controles e perguntas frequentes: **[GUIA.md](GUIA.md)**.
 
-1. Baixe o pacote do **launcher** na página *Releases*: `AoC-Recomp-<versão>-Windows.zip` ou
-   `AoC-Recomp-<versão>-Linux.tar.gz`.
-2. Extraia numa pasta com ~45 GB livres e abra o `AoC-Launcher.exe` (Windows) ou o `./aoc-launcher` (Linux).
-3. Escolha a pasta com os seus NSPs (base, update **1.3.0**, DLCs). O seu `prod.keys` pode estar nela, numa pasta
-   `Keys` ao lado ou onde você apontar no launcher.
-4. Marque onde vai jogar (este PC, o Steam Deck ou os dois) e clique em **GERAR**. A primeira vez leva de 1 a 2 horas:
-   o launcher prepara sozinho as ferramentas gratuitas de que precisa (um compilador; no Windows também o WSL, para a
-   versão do Deck) e compila o jogo. Depois é só apertar **JOGAR**, ou copiar a pasta do Deck para o Steam Deck.
+**Já jogava a AoC Recomp 0.1.x?** Saves, configurações (`aoc.ini` vira `settings.ini`) e mods vêm junto: no PC, botão
+**Import from AoC Recomp 0.1.x...** do instalador; no Deck, `python3 tools/migrate_from_aoc.py --from <pasta antiga>
+--move-romfs` dentro da pasta nova. Detalhes em [GUIA.md](GUIA.md#vindo-da-aoc-recomp-01x).
 
-Requisitos, o passo a passo do Linux e do Steam Deck e o que fazer quando algo dá errado: **[GUIA.md](GUIA.md)**.
+**Achou um problema?** No instalador, **Report a problem...** gera o relatório (logs e dados do PC, nada do jogo) e abre
+o formulário em <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/issues>. No Deck: `./logs.sh bundle`.
 
-### Status
+## English
 
-- **Roda do começo à batalha** no Steam Deck (SteamOS, RADV) e no Windows (RTX 3050): 30 fps na primeira batalha do
-  Deck, memória estável em sessões de 10 min ou mais, som, vídeos e menus. Detalhes e números em
-  [docs/handover.md](docs/handover.md) e [docs/historico.md](docs/historico.md).
-- **Em aberto:** saves ainda não verificados numa jogatina real, travadas de shader em conteúdo novo, o conteúdo
-  dos DLCs jogado de ponta a ponta (eles já são montados e lidos), 60 fps opcional. Fases e portões em [docs/plano.md](docs/plano.md).
+*Hyrule Warriors: Age of Calamity* (Nintendo Switch, update 1.3.0) statically recompiled into a native x86-64 program
+with Vulkan, for PC (Windows and Linux) and the **Steam Deck**. No emulator: the game's code becomes C before you play.
 
-### Testou? Conte o que viu
+Since 2026-11-29 this project is built on **[AgeOfCalamityRecomp](https://github.com/eliasm4r/AgeOfCalamityRecomp)**,
+which started from our 0.1.5 and brought **60 fps** (120/144/240 experimental), **ultrawide**, resolutions up to
+**4K**, **FSR 3.1**, two-player **co-op**, the new setup and many optimisations. On top of it, this repository keeps a
+**Brazilian Portuguese menu**, the dump outside the repository (`tools/dump_paths.py`) and its own fixes.
 
-Problemas e relatos em <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/issues>. No launcher, **Reportar problema…**
-cria o `aoc-report.zip` (registros e dados do PC, nada do jogo) e abre o formulário; no Steam Deck sem o launcher,
-`./aoc-logs.sh pacote`. Passo a passo em [GUIA.md](GUIA.md#8-reportar-um-problema) /
-[GUIDE.md](GUIDE.md#8-reporting-a-problem).
+> [!IMPORTANT]
+> **No game files are included.** You need your own copy, dumped from your own console: base game, update **1.3.0**
+> and, if you have them, the DLCs, plus the console's `prod.keys`. The game is built from your files on your machine;
+> the result is for your own use only.
 
-## Como funciona (resumo)
+**To play:** download `AgeOfCalamityRecomp-<version>-Windows.zip` (or `-Linux.tar.gz`) from *Releases*, start
+**`AgeOfCalamityRecomp Setup.exe`** (or `sh setup.sh`), pick the folder with your NSPs and `prod.keys` and press
+**Build**. Step by step, Steam Deck, controls and FAQ: **[GUIDE.md](GUIDE.md)**.
 
-O código ARM64 do jogo é traduzido para C antes da execução e compilado com Clang; um runtime próprio faz o papel do
-sistema do Switch (threads, serviços, arquivos, áudio) e reimplementa a API gráfica NVN sobre Vulkan. Não há emulação
-de CPU nem JIT. A base é o pipeline do [Astral Chain Recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp)
-/ [TotK Recomp](https://github.com/valentderah/totk-pc-recomp), e o conhecimento específico do jogo vem do perfil de
-Age of Calamity do [nxnative](https://github.com/seedds/nxnative).
+**Played AoC Recomp 0.1.x?** Saves, settings (`aoc.ini` becomes `settings.ini`) and mods come along: on a PC, the
+setup's **Import from AoC Recomp 0.1.x...** button; on the Deck, `python3 tools/migrate_from_aoc.py --from <old folder>
+--move-romfs` inside the new folder. Details in [GUIDE.md](GUIDE.md#coming-from-aoc-recomp-01x).
 
-| Documento | Conteúdo |
-|---|---|
-| [docs/handover.md](docs/handover.md) | **estado atual e próximos passos** (para quem continua o trabalho, pessoa ou agente) |
-| [docs/historico.md](docs/historico.md) | relato do que foi feito em cada sessão |
-| [docs/levantamento.md](docs/levantamento.md) | o jogo por dentro, projetos de referência, abordagens, hardware-alvo |
-| [docs/arquitetura.md](docs/arquitetura.md) | arquitetura escolhida, camada por camada |
-| [docs/plano.md](docs/plano.md) | fases, portões de aceitação, riscos |
-| [docs/steam-deck.md](docs/steam-deck.md) | requisitos, disco (SD de 1 TB) e desempenho |
-| [docs/building.md](docs/building.md) | como extrair, gerar o C e compilar no WSL do PC; pasta única para o Deck |
-| [docs/referencias.md](docs/referencias.md) | repositórios de referência fixados e ordem de leitura |
-| [docs/aoc.md](docs/aoc.md) | fatos medidos no nosso dump (preenchido a partir da Fase 0) |
+**Found a problem?** In the setup, **Report a problem...** makes the report (logs and PC details, nothing of the game)
+and opens the form at <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/issues>. On the Deck: `./logs.sh bundle`.
 
-## Para desenvolver (compilar à mão)
+## Para desenvolver
 
-Quem só quer jogar não precisa disto: o launcher acima faz tudo. Para trabalhar no código:
+O código ARM64 do jogo é traduzido para C e compilado com Clang; o runtime faz o papel do sistema do Switch e
+reimplementa a API gráfica NVN sobre Vulkan. Como o código está organizado e os fatos medidos no jogo:
+[docs/NOTES.md](docs/NOTES.md) (da base, em inglês); como compilar à mão e as regras de contribuição:
+[CONTRIBUTING.md](CONTRIBUTING.md). Quem continua o trabalho (pessoa ou agente) começa por
+[docs/handover.md](docs/handover.md) e [AGENTS.md](AGENTS.md); o histórico de cada sessão está em
+[docs/historico.md](docs/historico.md).
 
-1. Clone o repositório: `git clone https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-.git`.
-2. Crie a pasta `Game Files` na raiz do clone e coloque nela os NSPs da **base**, do **update 1.3.0** e dos
-   **DLCs**, e o seu **`prod.keys`**. Essa pasta é ignorada pelo git e nunca é enviada. Se o dump já mora em outro
-   lugar (uma pasta central de vários projetos, por exemplo), copie `config.example.toml` para `config.local.toml` e
-   aponte para ela; o `prod.keys` também é achado numa pasta `Keys` ao lado da pasta dos NSPs.
-3. O mesmo caminho do launcher, sem janela: `python tools/make_build.py --deck --windows` (Windows, no MSYS2 UCRT64)
-   ou `python3 tools/make_build.py --deck` (Linux). Ou, só a parte do Linux, **`build.bat`** (na raiz), que:
-   - confere se o WSL abre (e diz o que fazer se não abrir);
-   - prepara a distro do WSL (clang, lld, ninja, venv Python; pede a senha do `sudo` só na primeira vez);
-   - extrai o código do jogo de `Game Files/` se ainda não foi extraído;
-   - gera o C e compila em `~/aoc-build` (disco do Linux), com o log em `build\build-wsl.log`.
+1. `git clone https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-.git`
+2. Ponha os NSPs (base, update 1.3.0, DLCs) e o `prod.keys` em `Game Files/` na raiz (ignorada pelo git), ou copie
+   `config.example.toml` para `config.local.toml` e aponte para onde eles já moram (o `prod.keys` também é achado
+   numa pasta `Keys` ao lado da dos NSPs).
+3. No WSL ou no Linux: `python3 tools/build.py --work ~/acr-build gen guest host` (executável de desenvolvimento) ou
+   `... dist` (pasta do Steam Deck em `dist/steamdeck`). Ou pelo instalador: `setup.bat` / `sh setup.sh`.
 
-Requisitos: Windows 10/11 com WSL2 e uma distro Arch Linux ou Ubuntu (22.04 ou 24.04) funcionando — `wsl -l -v`
-lista as distros. Detalhes e comandos manuais em [docs/building.md](docs/building.md).
+A base é acompanhada pelo remoto `acr` (`git fetch acr && git merge acr/main`).
 
-Para o RomFS mesclado (só necessário a partir da Fase 2), rode também `tools\windows\merge_romfs.bat`, que usa o
-`hactool.exe` em `toolchain\hactool-1.4.0-win\` (baixe o hactool 1.4.0 para lá; não vai no git).
+## Licença / License
 
-## Licença
-
-Código do projeto sob a [GPL-3.0 ou posterior](LICENSE) (até a 0.1.6 era MIT), com permissão adicional para a DLSS da NVIDIA; código de terceiros mantém a própria licença
-([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). A licença não concede nada sobre o jogo.
-
-Projeto de fã, independente e sem fins comerciais, sem afiliação com a Nintendo ou a Koei Tecmo. *Hyrule Warriors*,
-*The Legend of Zelda* e *Nintendo Switch* são marcas dos seus respectivos donos.
+[GPL-3.0 ou posterior](LICENSE) (até a 0.1.6 era MIT), com permissão adicional para a biblioteca DLSS da NVIDIA;
+código de terceiros mantém a própria licença ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). A licença não
+concede nada sobre o jogo. Projeto de fã, independente e sem fins comerciais, sem afiliação com a Nintendo ou a Koei
+Tecmo. *Hyrule Warriors*, *The Legend of Zelda* e *Nintendo Switch* são marcas dos seus respectivos donos.

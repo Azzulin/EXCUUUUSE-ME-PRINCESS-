@@ -98,4 +98,12 @@ TEXTS = {
                    "in your browser.",
     "report_failed": "The report could not be made.",
     "game_folder": "Game folder",
+    # bringing a player's saves from AoC Recomp 0.1.x (tools/migrate_from_aoc.py)
+    "migrate": "Import from AoC Recomp 0.1.x...",
+    "migrate_title": "Choose the AoC Recomp 0.1.x folder (with aoc.exe, or the package with dist\\aoc-windows)",
+    "migrating": "Bringing your saves and settings over...",
+    "migrate_done": "Done: your saves, settings and mods from AoC Recomp 0.1.x are in this game now (the old folder is "
+                    "left as it was). Details:\n{log}",
+    "migrate_failed": "Nothing was brought over:\n{log}",
+    "migrate_playing": "Close the game first, then import.",
 }

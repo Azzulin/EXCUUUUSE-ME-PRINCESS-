@@ -160,7 +160,9 @@ def main() -> None:
 
     verify_vendor()
     src = prepare_sources()
-    work = BUILD / "xlate"
+    # The project folder is not BUILD/xlate: on Linux the translator itself is BUILD/xlate (EXE), and copying it there
+    # put it inside the project folder, so tools/build.py dist found a directory where the executable should be.
+    work = BUILD / "xlate-src"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     for name in ("Program.cs", "xlate.csproj"):

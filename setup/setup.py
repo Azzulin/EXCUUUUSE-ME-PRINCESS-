@@ -893,6 +893,8 @@ class App:
         self.report_button = ttk.Button(buttons, text=T["report"], command=self.make_report)
         self.report_button.grid(row=0, column=0, padx=(0, 8))
         ttk.Button(buttons, text=T["game_folder"], command=lambda: open_path(game_dir())).grid(row=0, column=1)
+        self.migrate_button = ttk.Button(f, text=T["migrate"], command=self.migrate)
+        self.migrate_button.grid(row=5, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self.play_button = ttk.Button(buttons, text=T["play"], command=self.play, default="active")
         self.play_button.grid(row=0, column=3, padx=(0, 8))
         ttk.Button(buttons, text=T["close"], command=self.close).grid(row=0, column=4)
@@ -935,6 +937,36 @@ class App:
         open_path(ROOT)
         webbrowser.open(ISSUES_URL)
 
+    # Saves, settings and mods of an AoC Recomp 0.1.x folder (the project this one continues) brought into this game
+    # (tools/migrate_from_aoc.py); the old folder is left as it was.
+    def migrate(self):
+        if self.game and self.game.poll() is None:
+            return self.status.set(T["migrate_playing"])
+        path = filedialog.askdirectory(parent=self.root, title=T["migrate_title"])
+        if not path:
+            return
+        self.migrate_button.configure(state="disabled")
+        self.status.set(T["migrating"])
+
+        def run():
+            try:
+                done = subprocess.run([python_exe(), str(ROOT / "tools" / "migrate_from_aoc.py"), "--from", path,
+                                       "--to", str(game_dir())], cwd=str(ROOT), capture_output=True, text=True,
+                                      encoding="utf-8", errors="replace",
+                                      **({"creationflags": 0x08000000} if WIN else {}))
+                result = (done.returncode, (done.stdout + done.stderr).strip())
+            except OSError as error:
+                result = (1, str(error))
+            self.events.put(("migrate", result))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def on_migrate(self, result):
+        code, log = result
+        self.migrate_button.configure(state="normal")
+        lines = [l for l in log.splitlines() if not l.startswith(("from:", "to:"))]
+        self.status.set((T["migrate_done"] if code == 0 else T["migrate_failed"]).format(log="\n".join(lines[-8:])))
+
     # ---- both
     def poll(self):
         try:
@@ -942,6 +974,8 @@ class App:
                 kind, value = self.events.get_nowait()
                 if kind == "report":
                     self.on_report(value)
+                elif kind == "migrate":
+                    self.on_migrate(value)
                 else:
                     self.on_build_event(kind, value)
         except queue.Empty:

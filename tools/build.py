@@ -612,6 +612,12 @@ LOGS (power, temperature and fps of each session)
   ./logs.sh diag                       reads the freeze and black screen reports of the last session
   ./logs.sh bundle                     packs everything into logs/bundle-<date>.tar.gz to send
 
+COMING FROM AOC RECOMP 0.1.x (the aoc-deck folder)
+  Your saves, settings and mods come over with (Konsole, inside this folder; the old folder is left as it was):
+    python3 tools/migrate_from_aoc.py --from /run/media/mmcblk0p1/Games/aoc-deck --move-romfs
+  --move-romfs moves the old romfs/romfs.bin (10.9 GiB) here instead of copying it (same SD card). Put your own path
+  after --from; add --dry-run first to only see what it would do. Keep the old folder until you have played here.
+
 REPORTING A PROBLEM
   Run ./logs.sh bundle and attach the file it makes to a report at
   https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/issues
@@ -690,6 +696,7 @@ def assemble_dist(args, exe: Path, sysroot: Path, host: Path, xl: Path) -> Path:
     shutil.copy2(ROOT / "tools" / "deck" / "logsum.py", dist / "tools" / "logsum.py")
     shutil.copy2(ROOT / "tools" / "diag_view.py", dist / "tools" / "diag_view.py")   # logs.sh diag
     shutil.copy2(ROOT / "tools" / "perf_view.py", dist / "tools" / "perf_view.py")   # logs.sh performance
+    shutil.copy2(ROOT / "tools" / "migrate_from_aoc.py", dist / "tools" / "migrate_from_aoc.py")   # README: from 0.1.x
     shutil.copy2(ROOT / "tools" / "deck" / "logs.sh", dist / "logs.sh")
     (dist / "logs.sh").chmod(0o755)
     if not (dist / "settings.ini").exists():   # the first time only: afterwards the file is the player's (the menu writes it)

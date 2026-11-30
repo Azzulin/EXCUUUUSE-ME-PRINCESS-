@@ -721,9 +721,42 @@ int cfg_save(void) {
     return 0;
 }
 
+// AoC Recomp 0.1.x (the project this build continues) kept the same settings in aoc.ini next to its executable. A
+// folder updated in place has only that file: its settings are read and written to settings.ini once (aoc.ini stays
+// as it was). Left out: VK_RECORDER and CRUMB_DRAWS, diagnostics asked for in AoC Recomp issues #17/#23/#26 against
+// the NVIDIA device loss that vkCmdDrawIndirect through the recorder fixed; CRUMB_DRAWS slows the GPU a lot.
+// tools/migrate_from_aoc.py does the same between two folders.
+static int carry_old_ini(void) {
+    char old[1024];
+    snprintf(old, sizeof old, "%s", ini_path);
+    char *cut = plat_last_sep(old);
+    if (!cut) cut = strrchr(old, '/');
+    if (!cut || cut + 8 >= old + sizeof old) return 0;
+    strcpy(cut + 1, "aoc.ini");
+    if (!plat_file_exists(old) || !cfg_load(old)) return 0;
+    int kept = 0;
+    for (int i = 0; i < n_entries;) {
+        if (!strcmp(entries[i].key, "VK_RECORDER") || !strcmp(entries[i].key, "CRUMB_DRAWS")) {
+            rt_log("cfg: %s from aoc.ini left out (a diagnostic of AoC Recomp 0.1.x, no longer needed)", entries[i].key);
+            free(entries[i].key), free(entries[i].value);
+            entries[i] = entries[--n_entries];
+            continue;
+        }
+        entries[i++].dirty = 1;
+        kept++;
+    }
+    int saved = cfg_save_to(ini_path);
+    rt_log("cfg: %d settings of %s (AoC Recomp 0.1.x) carried over to %s%s", kept, old, ini_path,
+           saved ? "" : " (could not write it: they hold for this session)");
+    return 1;
+}
+
 static void load_ini(void) {
     if (!find_ini()) return;
-    if (!cfg_load(ini_path)) {
+    int loaded = cfg_load(ini_path);
+    // no settings yet: none, or only the header the Deck folder starts with (tools/build.py INI_DECK)
+    if ((!loaded || !n_entries) && carry_old_ini()) loaded = 1;
+    if (!loaded) {
         rt_log("cfg: no settings file at %s", ini_path);
         return;
     }

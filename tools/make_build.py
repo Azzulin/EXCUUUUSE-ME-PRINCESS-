@@ -896,7 +896,7 @@ def s_winxlate(args) -> str:
               f"--sysroot ~/AgeOfCalamityRecomp-build/toolchain/sniper ) && "
               f"if [ -f '{w}/xlate.exe' ] && cmp -s ~/AgeOfCalamityRecomp-build/xlate/xlate.id '{w}/xlate.id'; then "
               f"echo 'Windows translator up to date'; else B=~/AgeOfCalamityRecomp-build/xlate && rm -rf /tmp/AgeOfCalamityRecomp-xlwin && "
-              f"dotnet publish \"$B/xlate/xlate.csproj\" -c Release -r win-x64 --self-contained -p:PublishAot=false "
+              f"dotnet publish \"$B/xlate-src/xlate.csproj\" -c Release -r win-x64 --self-contained -p:PublishAot=false "
               f"-p:PublishSingleFile=true -p:InvariantGlobalization=true -p:RyuSrc=\"$B/ryujinx\" -o /tmp/AgeOfCalamityRecomp-xlwin "
               f"| tail -2 && cp /tmp/AgeOfCalamityRecomp-xlwin/xlate.exe '{w}/' && cp \"$B/xlate.id\" '{w}/'; fi")
     return "ok"

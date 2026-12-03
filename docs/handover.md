@@ -82,6 +82,13 @@ Comum às duas:
 | Pasta do Deck | `<repo>\dist\aoc-deck\` (ignorada pelo git) |
 | Alvo | Steam Deck, SteamOS 3.8 (kernel 6.16), cartão SD de 1 TB |
 
+**Limpeza de 2026-12-03 (para liberar disco no notebook):** apagados `<repo>\build\` (o `romfs.bin` mesclado, as
+imagens das DLCs e o ExeFS), `<repo>\dist\`, `~/aoc-build` (estrutura antiga) e `~/aoc-sanity` no WSL, e em
+`~/acr-build` tudo o que é gerado (`generated/`, `obj/`, `lib/`, `host/`, `dist/`, `xlate/`, `*.ninja`). Ficaram
+`~/acr-build/toolchain`, `dl/` e `deps/`, o venv `~/.venvs/aoc`, `toolchain/`, `prebuilt/` e `refs/` no repositório e o
+dump no RecompHub. Para voltar: extrair o RomFS/ExeFS de novo (`build.bat` ou `tools/build.py`) e rodar
+`tools/build.py --work ~/acr-build gen guest host` (build do zero). A tabela acima descreve o layout anterior.
+
 ## 4. Como reproduzir tudo
 
 ```sh

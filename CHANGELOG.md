@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.10
+
+### Changed
+- **The project's own name again: AoC Recomp.** 0.3.9 came out under the name of the project it is built on,
+  [AgeOfCalamityRecomp](https://github.com/eliasm4r/AgeOfCalamityRecomp) by eliasm4r, which was a mistake (#30). The
+  package is `AoC-Recomp-<version>-Windows.zip` / `-Linux.tar.gz`, the setup `AoC Recomp Setup.exe`, the game
+  `AoC-Recomp.exe` (`AoC-Recomp.sh` on Linux and the Steam Deck), and the window, the menu and the shortcuts say
+  AoC Recomp. The game itself is the same as in 0.3.9.
+- Coming from 0.3.9: the setup keeps your install folder, saves and settings, and the tools it already downloaded (no
+  new WSL or MSYS2 download); build again to update. On the Steam Deck, copy the new folder over the old one and run
+  `sh install-shortcut.sh` again: your Steam shortcut keeps working.
+
 ## 0.3.9
 
 ### Added

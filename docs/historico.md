@@ -1607,3 +1607,4 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
   `16902db5…`); o instalador do pacote abre. Sem o dump no notebook, o jogo não foi gerado com os nomes novos.
 - Pacote 0.3.10 testado até o jogo no Windows (RTX 3050): build do zero pelo passo do RecompLauncher, janela
   "AoC Recomp", 1 348 quadros em 45 s, 0 erros. O dump está em `C:/RecompHub/Dumps`.
+- Release v0.3.10 publicada (tag no `48025f5`) e avisada na issue #30.

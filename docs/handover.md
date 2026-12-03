@@ -143,7 +143,9 @@ no Deck; as notas devem dizer que no Deck basta copiar a pasta nova por cima e r
 recusa commits com linha de coautor), aplicar a regra de nomes do `AGENTS.md`. No WSL de desenvolvimento já existem
 `~/AoC-Recomp-build -> ~/acr-build` e `~/.venvs/AoC-Recomp -> ~/.venvs/aoc` (nomes que o `make_release.py` espera);
 o `xlate.exe` do pacote vai para `C:/AoC-Recomp-win/host`.
-**Pacotes 0.3.10 prontos, não publicados** (commit `48025f5`, `build/release/`): Windows 72,3 MB (sha256 `a8a1b0be…`),
+**Release v0.3.10 publicada (2026-12-03)**: <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/releases/tag/v0.3.10>,
+tag `v0.3.10` no commit `48025f5`, notas bilíngues com o crédito, aviso na issue #30 (deixada aberta para o autor).
+Pacotes (`build/release/`): Windows 72,3 MB (sha256 `a8a1b0be…`),
 Linux 5,9 MB (`37b91385…`). Os tradutores são os da v0.3.9 publicada, tirados dos pacotes dela (sha256 conferido): a
 identidade das fontes do tradutor não mudou (`16902db5…`), então não foi preciso compilar o .NET. O instalador do
 pacote abre. **Testado do pacote ao jogo** (mesmo passo do RecompLauncher: `python/python.exe installer/setup.py

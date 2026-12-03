@@ -143,6 +143,19 @@ no Deck; as notas devem dizer que no Deck basta copiar a pasta nova por cima e r
 recusa commits com linha de coautor), aplicar a regra de nomes do `AGENTS.md`. No WSL de desenvolvimento já existem
 `~/AoC-Recomp-build -> ~/acr-build` e `~/.venvs/AoC-Recomp -> ~/.venvs/aoc` (nomes que o `make_release.py` espera);
 o `xlate.exe` do pacote vai para `C:/AoC-Recomp-win/host`.
+**Deck na 0.3.10 (2026-12-03, mesma sessão):** pasta `Games/AgeOfCalamityRecomp` do cartão atualizada por SSH e
+testada pelo caminho do atalho da Steam (save carregado, 30,0 fps, imagem certa). **Defeito nos pacotes 0.3.10
+publicados:** o atalho da Steam feito na 0.3.9 pode apontar para o binário `AgeOfCalamityRecomp` (é o caso do dono), e
+o `install-shortcut.sh` e o `dist` da 0.3.10 apagavam esse binário. Corrigido em `tools/build.py` (os dois nomes
+antigos viram iniciadores do `AoC-Recomp.sh`); falta uma 0.3.11 com a correção e corrigir a frase das notas da v0.3.10.
+No Windows o mesmo vale para um atalho da Steam que aponte para `AgeOfCalamityRecomp.exe`: `s_windist` o apaga e não
+há iniciador possível com esse nome (ver com o dono: link físico para o `AoC-Recomp.exe` ou avisar nas notas).
+**Armadilhas do teste remoto no Deck:** (1) com a tela interna apagada (`/sys/class/drm/card0-eDP-1/dpms` = Off) o
+jogo fica a 20 fps e preto, sem defeito nenhum: `kscreen-doctor --dpms on` com `WAYLAND_DISPLAY=wayland-0` e
+`DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus`; (2) `systemd-inhibit` por SSH é negado pelo polkit; para o
+Deck não dormir: `systemd-run --user --unit=acr-inhibit kde-inhibit --power --screenSaver sleep <s>` (um `nohup` morre
+com a sessão SSH); (3) o WSL não tinha hactool Linux para o `merge_romfs.py`: `make` em `toolchain/hactool-1.4.0`
+(com `config.mk` do template) e o binário em `toolchain/hactool-1.4.0-linux/hactool`.
 **Release v0.3.10 publicada (2026-12-03)**: <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/releases/tag/v0.3.10>,
 tag `v0.3.10` no commit `48025f5`, notas bilíngues com o crédito, aviso na issue #30 (deixada aberta para o autor).
 Pacotes (`build/release/`): Windows 72,3 MB (sha256 `a8a1b0be…`),

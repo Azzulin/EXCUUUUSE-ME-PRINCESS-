@@ -577,7 +577,8 @@ cd "$here"
 exec "$here/AoC-Recomp" "$@"
 """
 
-# The starter's name up to 0.3.9, kept only in a folder that already had it (assemble_dist, install-shortcut.sh).
+# What the program and the starter were called up to 0.3.9 (AgeOfCalamityRecomp, AgeOfCalamityRecomp.sh) becomes this
+# starter, only in a folder that had one of them (assemble_dist, install-shortcut.sh).
 LEGACY_LAUNCHER = """#!/bin/sh
 exec "$(cd "$(dirname "$0")" && pwd)/AoC-Recomp.sh" "$@"
 """
@@ -656,10 +657,17 @@ INSTALL_SH = """#!/bin/sh
 # Then: Steam > Games > "Add a Non-Steam Game" > tick "Hyrule Warriors: Age of Calamity".
 here="$(cd "$(dirname "$0")" && pwd)"
 chmod +x "$here/AoC-Recomp" "$here/AoC-Recomp.sh" "$here/xlate"
-# A folder copied over one of 0.3.9 (names of the base, AgeOfCalamityRecomp): the old program goes, the old starter
-# starts the new one (a Steam shortcut made then points to it) and the old menu entry gives way to this one.
-rm -f "$here/AgeOfCalamityRecomp" "$HOME/.local/share/applications/AgeOfCalamityRecomp.desktop"
-[ ! -f "$here/AgeOfCalamityRecomp.sh" ] || printf '%s\\n' '#!/bin/sh' 'exec "$(cd "$(dirname "$0")" && pwd)/AoC-Recomp.sh" "$@"' > "$here/AgeOfCalamityRecomp.sh"
+# A folder copied over one of 0.3.9 (names of the base, AgeOfCalamityRecomp): the old program and the old starter
+# become starters of the new one, since a Steam shortcut made then points to one of them (on the owner's Deck, to the
+# program itself), and the old menu entry gives way to this one.
+if [ -e "$here/AgeOfCalamityRecomp" ] || [ -e "$here/AgeOfCalamityRecomp.sh" ]; then
+    for n in AgeOfCalamityRecomp AgeOfCalamityRecomp.sh; do
+        rm -f "$here/$n"
+        printf '%s\\n' '#!/bin/sh' 'exec "$(cd "$(dirname "$0")" && pwd)/AoC-Recomp.sh" "$@"' > "$here/$n"
+        chmod +x "$here/$n"
+    done
+fi
+rm -f "$HOME/.local/share/applications/AgeOfCalamityRecomp.desktop"
 mkdir -p "$HOME/.local/share/applications"
 f="$HOME/.local/share/applications/AoC-Recomp.desktop"
 printf '%s\\n' '[Desktop Entry]' 'Type=Application' 'Name=Hyrule Warriors: Age of Calamity (AoC Recomp)' \\
@@ -696,11 +704,14 @@ def assemble_dist(args, exe: Path, sysroot: Path, host: Path, xl: Path) -> Path:
     copy(host / "romfs-index.bin", dist / "romfs-index.bin")
     (dist / "AoC-Recomp.sh").write_text(LAUNCHER)
     (dist / "AoC-Recomp.sh").chmod(0o755)
-    # A folder built by 0.3.9 (the base's name, AgeOfCalamityRecomp): the old program goes and the old starter, which a
-    # Steam shortcut made then points to, starts the new one.
-    (dist / "AgeOfCalamityRecomp").unlink(missing_ok=True)
-    if (dist / "AgeOfCalamityRecomp.sh").is_file():
-        (dist / "AgeOfCalamityRecomp.sh").write_text(LEGACY_LAUNCHER)
+    # A folder built by 0.3.9 (the base's name, AgeOfCalamityRecomp): the old program and the old starter both start
+    # the new one, since a Steam shortcut made then points to one of them (the program itself, on the owner's Deck).
+    legacy = [dist / "AgeOfCalamityRecomp", dist / "AgeOfCalamityRecomp.sh"]
+    if any(p.exists() for p in legacy):
+        for p in legacy:
+            p.unlink(missing_ok=True)   # the old program may be running: a new file, not a write over it
+            p.write_text(LEGACY_LAUNCHER)
+            p.chmod(0o755)
     (dist / "README.txt").write_text(README_DECK, encoding="utf-8")
     (dist / "install-shortcut.sh").write_text(INSTALL_SH, encoding="utf-8")
     (dist / "install-shortcut.sh").chmod(0o755)

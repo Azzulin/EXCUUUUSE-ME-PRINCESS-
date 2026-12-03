@@ -1608,3 +1608,13 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
 - Pacote 0.3.10 testado até o jogo no Windows (RTX 3050): build do zero pelo passo do RecompLauncher, janela
   "AoC Recomp", 1 348 quadros em 45 s, 0 erros. O dump está em `C:/RecompHub/Dumps`.
 - Release v0.3.10 publicada (tag no `48025f5`) e avisada na issue #30.
+- Deck atualizado para a 0.3.10 por SSH, na pasta `Games/AgeOfCalamityRecomp`: `gen guest host dist` no WSL (guest em
+  1 429 s); o RomFS mesclado de novo com um hactool Linux feito de `toolchain/hactool-1.4.0` (o WSL não tinha um).
+  `romfs-index.bin`, ExeFS, `xlate` e SDL iguais aos do Deck; só o executável e os scripts mudaram.
+- Defeito achado no Deck: o atalho da Steam do dono aponta para o binário `AgeOfCalamityRecomp`, não para o `.sh`, e o
+  `install-shortcut.sh` da 0.3.10 apagava esse binário. Corrigido em `tools/build.py` (`INSTALL_SH` e `assemble_dist`):
+  numa pasta da 0.3.9 os dois nomes antigos viram iniciadores do `AoC-Recomp.sh`. Os pacotes 0.3.10 publicados
+  ainda têm o defeito.
+- Teste no Deck pelo caminho do atalho: selftest sem falhas; 120 s com `input-route1`: save carregado, 30,0 fps,
+  velocidade 1,000, imagem certa. Uma primeira corrida deu tela preta a 20 fps: a tela interna estava apagada
+  (`eDP-1` dpms Off) e o KWin segurava as apresentações; `kscreen-doctor --dpms on` resolveu.

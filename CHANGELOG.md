@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.11
+
+### Fixed
+- **A Steam shortcut made with 0.3.9 starts the game again.** Such a shortcut may point to the program itself
+  (`AgeOfCalamityRecomp` on Linux and the Steam Deck, `AgeOfCalamityRecomp.exe` on Windows), which 0.3.10 deleted. Now
+  that name stays and starts AoC Recomp: on Linux and the Deck it is a small starter, on Windows a hard link to
+  `AoC-Recomp.exe` (no extra space). Install folders that 0.3.10 already updated get it back on the next build; on the
+  Deck, copy the new folder over and run `sh install-shortcut.sh` again. The game itself is the same as in 0.3.9.
+
 ## 0.3.10
 
 ### Changed

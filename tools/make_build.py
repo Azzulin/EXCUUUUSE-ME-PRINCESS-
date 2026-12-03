@@ -124,6 +124,8 @@ TEXT = {
     "no_win_linux": "the Windows version can only be built on Windows",
     "missing_file": "missing {0}",
     "folder_ok": "folder ready: {0}",
+    "legacy_exe_failed": "WARNING: {0}, the name a Steam shortcut made with 0.3.9 points to, could not be made ({1}); "
+                         "close the game and build again, or point the shortcut to AoC-Recomp.exe",
     "left": "about {0} min left",
     "no_xlate": "the Windows shader translator is missing (prebuilt/xlate/win-x64) and there is no .NET to build it",
     "no_bash": "Git Bash is not in C:/Program Files/Git (sending uses its ssh and scp)",
@@ -940,6 +942,24 @@ def s_winbuild(args) -> str:
     return "ok"
 
 
+def legacy_exe(dist: Path) -> None:
+    """The executable's name up to 0.3.9 (LEGACY.exe), in an install of then, becomes a hard link to AoC-Recomp.exe: a
+    Steam shortcut made then points to it. An install of then still has the old file, or the base's name as its folder
+    (setup.py default_install keeps it), since 0.3.10 deleted the file. Made again on every build, so it never keeps
+    an older executable; a copy where the disk has no hard links. A failure (the old program open) only warns."""
+    new, old = dist / "AoC-Recomp.exe", dist / f"{LEGACY}.exe"
+    if not (old.exists() or ROOT.name == LEGACY):
+        return
+    try:
+        old.unlink(missing_ok=True)
+        try:
+            os.link(new, old)
+        except OSError:
+            shutil.copy2(new, old)
+    except OSError as e:
+        out(tr("legacy_exe_failed", old.name, e))
+
+
 def s_windist(args) -> str:
     src, dist = args.win_work / "host", ROOT / "dist/windows"
     (dist / "exefs").mkdir(parents=True, exist_ok=True)
@@ -954,7 +974,7 @@ def s_windist(args) -> str:
 
     for f in ("AoC-Recomp.exe", "xlate.exe", "xlate.id", "romfs-index.bin"):
         copy(src / f, dist / f)
-    (dist / f"{LEGACY}.exe").unlink(missing_ok=True)   # the executable's name up to 0.3.9, left by a build of then
+    legacy_exe(dist)
     # the DLLs AoC-Recomp.exe imports from MSYS2 (SDL3, libopus and what they pull in)
     # from "/": ldd resolves like the loader, current folder included, and a shell that keeps the caller's folder
     # (CHERE_INVOKING) would find the launcher's own SDL3.dll there instead of MSYS2's and leave the game without one

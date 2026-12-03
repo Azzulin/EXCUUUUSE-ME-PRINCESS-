@@ -143,6 +143,11 @@ no Deck; as notas devem dizer que no Deck basta copiar a pasta nova por cima e r
 recusa commits com linha de coautor), aplicar a regra de nomes do `AGENTS.md`. No WSL de desenvolvimento já existem
 `~/AoC-Recomp-build -> ~/acr-build` e `~/.venvs/AoC-Recomp -> ~/.venvs/aoc` (nomes que o `make_release.py` espera);
 o `xlate.exe` do pacote vai para `C:/AoC-Recomp-win/host`.
+**Pacotes 0.3.10 prontos, não publicados** (commit `48025f5`, `build/release/`): Windows 72,3 MB (sha256 `a8a1b0be…`),
+Linux 5,9 MB (`37b91385…`). Os tradutores são os da v0.3.9 publicada, tirados dos pacotes dela (sha256 conferido): a
+identidade das fontes do tradutor não mudou (`16902db5…`), então não foi preciso compilar o .NET. O instalador do
+pacote abre. **O dump do AoC não está mais no notebook** (o RecompHub virou um projeto Rust e não tem `GamesFiles`;
+nenhum NSP do AoC em `C:/Users/gabri`), então o jogo não foi gerado nem aberto com os nomes novos.
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 

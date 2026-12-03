@@ -1603,3 +1603,5 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
   Respondida com desculpas (foi o agente que copiou o nome da base na migração). O nome volta a ser AoC Recomp em
   70 arquivos, com compatibilidade para instalações da 0.3.9 (pasta, distro WSL, venv, MSYS2, atalho da Steam no
   Deck). README diz que são projetos separados. Testes das ferramentas: 55 OK.
+- Pacotes 0.3.10 montados com `tools/make_release.py` (tradutores reaproveitados da v0.3.9, mesma identidade
+  `16902db5…`); o instalador do pacote abre. Sem o dump no notebook, o jogo não foi gerado com os nomes novos.

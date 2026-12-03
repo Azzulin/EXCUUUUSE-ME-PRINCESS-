@@ -147,9 +147,16 @@ o `xlate.exe` do pacote vai para `C:/AoC-Recomp-win/host`.
 testada pelo caminho do atalho da Steam (save carregado, 30,0 fps, imagem certa). **Defeito nos pacotes 0.3.10
 publicados:** o atalho da Steam feito na 0.3.9 pode apontar para o binário `AgeOfCalamityRecomp` (é o caso do dono), e
 o `install-shortcut.sh` e o `dist` da 0.3.10 apagavam esse binário. Corrigido em `tools/build.py` (os dois nomes
-antigos viram iniciadores do `AoC-Recomp.sh`); falta uma 0.3.11 com a correção e corrigir a frase das notas da v0.3.10.
-No Windows o mesmo vale para um atalho da Steam que aponte para `AgeOfCalamityRecomp.exe`: `s_windist` o apaga e não
-há iniciador possível com esse nome (ver com o dono: link físico para o `AoC-Recomp.exe` ou avisar nas notas).
+antigos viram iniciadores do `AoC-Recomp.sh`). No Windows, por decisão do dono, o `AgeOfCalamityRecomp.exe` vira um
+link físico para o `AoC-Recomp.exe` (`tools/make_build.py` `legacy_exe`, refeito a cada build; cópia se o disco não
+tem links; numa instalação da 0.3.9 com o arquivo antigo ou com a pasta no nome antigo).
+**Release v0.3.11 publicada (2026-12-03)**: <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/releases/tag/v0.3.11>,
+tag no `a9f65e8`, pacotes Windows 72,3 MB (sha256 `4814c848…`) e Linux 5,9 MB (`9b0766ec…`), mesmos tradutores
+(`16902db5…`). As notas da v0.3.10 ganharam a correção apontando para a 0.3.11. **Testado no Windows:** pacote 0.3.11
+extraído por cima da instalação de teste da 0.3.10 (`C:/AoC-Recomp-test`) com um `AgeOfCalamityRecomp.exe` antigo
+plantado; `--prepare` com todas as etapas ok (shaders mantidos); o nome antigo virou link (mesmo hash, `fsutil hardlink
+list` mostra os dois) e o jogo aberto por ele: janela da 0.3.11, 1 346 quadros em 45 s, 0 erros. O Deck do dono está
+com o executável da árvore da 0.3.10 mais a correção do `build.py` (difere da 0.3.11 só no número de versão).
 **Armadilhas do teste remoto no Deck:** (1) com a tela interna apagada (`/sys/class/drm/card0-eDP-1/dpms` = Off) o
 jogo fica a 20 fps e preto, sem defeito nenhum: `kscreen-doctor --dpms on` com `WAYLAND_DISPLAY=wayland-0` e
 `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus`; (2) `systemd-inhibit` por SSH é negado pelo polkit; para o

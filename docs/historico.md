@@ -1618,3 +1618,6 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
 - Teste no Deck pelo caminho do atalho: selftest sem falhas; 120 s com `input-route1`: save carregado, 30,0 fps,
   velocidade 1,000, imagem certa. Uma primeira corrida deu tela preta a 20 fps: a tela interna estava apagada
   (`eDP-1` dpms Off) e o KWin segurava as apresentações; `kscreen-doctor --dpms on` resolveu.
+- Release v0.3.11 (tag no `a9f65e8`): no Windows o `AgeOfCalamityRecomp.exe` de uma instalação da 0.3.9 vira um link
+  físico para o `AoC-Recomp.exe` (`make_build.py` `legacy_exe`), junto com a correção do Deck. Testada no Windows do
+  pacote ao jogo, aberto pelo nome antigo (1 346 quadros em 45 s, 0 erros). Notas da v0.3.10 corrigidas.

@@ -1605,3 +1605,5 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
   Deck). README diz que são projetos separados. Testes das ferramentas: 55 OK.
 - Pacotes 0.3.10 montados com `tools/make_release.py` (tradutores reaproveitados da v0.3.9, mesma identidade
   `16902db5…`); o instalador do pacote abre. Sem o dump no notebook, o jogo não foi gerado com os nomes novos.
+- Pacote 0.3.10 testado até o jogo no Windows (RTX 3050): build do zero pelo passo do RecompLauncher, janela
+  "AoC Recomp", 1 348 quadros em 45 s, 0 erros. O dump está em `C:/RecompHub/Dumps`.

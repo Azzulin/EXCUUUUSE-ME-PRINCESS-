@@ -146,8 +146,14 @@ o `xlate.exe` do pacote vai para `C:/AoC-Recomp-win/host`.
 **Pacotes 0.3.10 prontos, não publicados** (commit `48025f5`, `build/release/`): Windows 72,3 MB (sha256 `a8a1b0be…`),
 Linux 5,9 MB (`37b91385…`). Os tradutores são os da v0.3.9 publicada, tirados dos pacotes dela (sha256 conferido): a
 identidade das fontes do tradutor não mudou (`16902db5…`), então não foi preciso compilar o .NET. O instalador do
-pacote abre. **O dump do AoC não está mais no notebook** (o RecompHub virou um projeto Rust e não tem `GamesFiles`;
-nenhum NSP do AoC em `C:/Users/gabri`), então o jogo não foi gerado nem aberto com os nomes novos.
+pacote abre. **Testado do pacote ao jogo** (mesmo passo do RecompLauncher: `python/python.exe installer/setup.py
+--prepare --game-dir ... --keys ...` no pacote extraído em `C:/AoC-Recomp-test`): todas as etapas ok, `AoC-Recomp.exe
+--prepare-shaders` em 899 s; o jogo abre com a janela "AoC Recomp", 1 348 quadros em 45 s até a tela de dificuldade e
+idioma, 0 erros de validação, 0 falhas de shader, 0 draws pulados. O dump agora mora em
+`C:/RecompHub/Dumps/Hyrule Warrios Age of Calamity` e as chaves em `C:/RecompHub/Keys` (o build não acha essa pasta
+sozinho: passar `--keys`). Armadilhas: (1) rodar o setup pelo Git Bash com `MSYS_NO_PATHCONV=1` passa a variável
+ao bash do MSYS2 e o `winbuild` recebe `C:/c/...` (rodar pelo PowerShell); (2) com `C:/AoC-Recomp-win/host` existente
+o build usa essa pasta como trabalho do Windows (atalho de desenvolvimento, `make_build.py` `main`). Falta o Deck.
 
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 

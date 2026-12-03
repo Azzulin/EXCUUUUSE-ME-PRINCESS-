@@ -16,7 +16,7 @@
 // of seconds in the user's test (2026-11-21).
 // Then the write trap: the pages of the FIXED words (up to 32) turn read-only for TRAP_PRESENTS presents
 // (platform.h plat_trap_set) and every write to one of those words is logged once per writing instruction with the host
-// address: `nm AgeOfCalamityRecomp.exe` names the enclosing recompiled function f_<guest address>.
+// address: `nm AoC-Recomp.exe` names the enclosing recompiled function f_<guest address>.
 // Then the stick track: the words that changed during the passes are read at fixed points while the stick is held right
 // for TRACK_SEG presents, then left as long, at 30 and at 60 fps. A word the stick drives (the map cursor) moves one
 // way, then back by as much; its move per frame at 60 over the one at 30 is 1 when it steps a fixed amount per frame

@@ -135,7 +135,7 @@ def lock_owner(word, threads):
 
 def a64_hint(where):
     m = re.match(r"main\+0x([0-9a-f]+)", where or "")
-    return f"python C:\\AgeOfCalamityRecomp-win\\a64.py main 0x{max(int(m.group(1), 16) - 0x40, 0):x} 48" if m else None
+    return f"python C:\\AoC-Recomp-win\\a64.py main 0x{max(int(m.group(1), 16) - 0x40, 0):x} 48" if m else None
 
 
 def verdict(rep):

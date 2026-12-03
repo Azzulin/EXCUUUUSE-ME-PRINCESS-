@@ -1,8 +1,8 @@
-"""Makes AgeOfCalamityRecomp-report.zip for asking for help: the logs and this PC's details, nothing of the game.
+"""Makes AoC-Recomp-report.zip for asking for help: the logs and this PC's details, nothing of the game.
 
 The setup's "Report a problem..." button runs it (Windows: the release's Python; Linux: python3). Only the standard library.
 
-  python tools/make_report.py   ->   <repository>/AgeOfCalamityRecomp-report.zip
+  python tools/make_report.py   ->   <repository>/AoC-Recomp-report.zip
 
 Inside: system.txt (system, processor, memory, graphics cards and driver, free disk, version), the last forge
 logs (build/logs/), and each game folder's logs/ (texts, and the picture copies of the newest state-recorder reports)
@@ -23,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "AgeOfCalamityRecomp-report.zip"
+OUT = ROOT / "AoC-Recomp-report.zip"
 MAX_FILE = 8 << 20   # a log above 8 MiB keeps only its last 8 MiB
 
 
@@ -37,7 +37,7 @@ def cmd(args) -> str:
 
 
 def system_txt() -> str:
-    lines = [f"AgeOfCalamityRecomp {(ROOT / 'VERSION').read_text().strip() if (ROOT / 'VERSION').is_file() else '?'}",
+    lines = [f"AoC Recomp {(ROOT / 'VERSION').read_text().strip() if (ROOT / 'VERSION').is_file() else '?'}",
              f"report made {time.strftime('%Y-%m-%d %H:%M:%S')}",
              f"system: {platform.platform()} ({platform.machine()})",
              f"processor: {platform.processor() or '?'}, {os.cpu_count()} threads",
@@ -95,7 +95,7 @@ def scrub(data: bytes) -> bytes:
 
 def add_file(z: zipfile.ZipFile, path: Path, arc: str) -> None:
     data = path.read_bytes()
-    if path.suffix == ".gz":   # an older session's log (the Deck's AgeOfCalamityRecomp.sh compresses them)
+    if path.suffix == ".gz":   # an older session's log (the Deck's AoC-Recomp.sh compresses them)
         try:
             data = gzip.compress(scrub(gzip.decompress(data)))
         except (OSError, EOFError):

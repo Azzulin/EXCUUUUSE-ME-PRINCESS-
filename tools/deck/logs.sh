@@ -1,5 +1,5 @@
 #!/bin/bash
-# Age of Calamity Recomp logs on the Steam Deck: lists and sums up the sessions played, follows the running session and
+# AoC Recomp logs on the Steam Deck: lists and sums up the sessions played, follows the running session and
 # bundles everything to send. Lives in the game folder (tools/build.py dist); runs in Konsole or over SSH.
 #
 #   ./logs.sh                    summary of the last session (same as "summary 1")
@@ -19,7 +19,7 @@
 #   ./logs.sh bundle             logs/bundle-<date>.tar.gz with the sessions, settings.ini, the machine state and the
 #                                    pictures of the two newest reports (logs/diag/)
 #
-# Sessions: logs/game.log is the last one; AgeOfCalamityRecomp.sh keeps each earlier session compressed in logs/sessions/ when the game
+# Sessions: logs/game.log is the last one; AoC-Recomp.sh keeps each earlier session compressed in logs/sessions/ when the game
 # starts (the 60 newest). Summaries come from tools/logsum.py (tools/deck/logsum.py in the repository).
 here="$(cd "$(dirname "$0")" && pwd)"
 L="$here/logs"
@@ -65,7 +65,7 @@ machine() {
         echo "battery: $(cat "$b/capacity")% $(cat "$b/status"), ${p:--} W"
     done
     echo "memory: $(free -m | awk '/^Mem:/ { print $3 " of " $2 " MiB in use" }')"
-    pgrep -af '/AgeOfCalamityRecomp( |$)' | sed 's/^/process: /'
+    pgrep -af '/AoC-Recomp( |$)' | sed 's/^/process: /'
 }
 
 cmd=${1:-summary}

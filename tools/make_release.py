@@ -4,8 +4,8 @@ The sources are the repository at HEAD (git archive: our code, the setup in setu
 PC cannot be asked to build before the setup runs: prebuilt/hactool/ (hactool 1.4.0, ISC, for the RomFS merge) and
 prebuilt/xlate/ (the shader translator, Ryujinx 1.3.2 + our patches, MIT, so nobody needs .NET).
 
-  Windows  AgeOfCalamityRecomp-<v>-Windows.zip: an installer, as WondersBeyondRecomp's is
-             AgeOfCalamityRecomp Setup.exe     setup/launcher.c with the game icon: starts python/Setup (if blocked).exe
+  Windows  AoC-Recomp-<v>-Windows.zip: an installer, as WondersBeyondRecomp's is
+             AoC Recomp Setup.exe     setup/launcher.c with the game icon: starts python/Setup (if blocked).exe
              python/Setup (if blocked).exe     the setup itself: pythonw.exe under another name (its signature kept, so
                                                Smart App Control lets it start), whose name makes sitecustomize.py open
                                                installer/setup.py
@@ -16,16 +16,16 @@ prebuilt/xlate/ (the shader translator, Ryujinx 1.3.2 + our patches, MIT, so nob
                                                (linux-x64 for the Deck build in WSL), unpacked by the setup into the
                                                install folder the player picks
              LICENSE, THIRD_PARTY_NOTICES.md, recomplauncher.json
-  Linux    AgeOfCalamityRecomp-<v>-Linux.tar.gz: the sources as they are, with prebuilt/hactool/linux-x64 and
+  Linux    AoC-Recomp-<v>-Linux.tar.gz: the sources as they are, with prebuilt/hactool/linux-x64 and
            prebuilt/xlate/linux-x64 (the setup is setup.sh, with the system python3)
 
-Run on Windows in MSYS2 UCRT64, from a clean commit, with the development WSL distro set up (its ~/AgeOfCalamityRecomp-build has the
+Run on Windows in MSYS2 UCRT64, from a clean commit, with the development WSL distro set up (its ~/AoC-Recomp-build has the
 Linux translator, its venv has pip):
 
-  python3 tools/make_release.py [--wsl-distro archlinux] [--win-xlate C:/AgeOfCalamityRecomp-win/host] [--allow-dirty]
+  python3 tools/make_release.py [--wsl-distro archlinux] [--win-xlate C:/AoC-Recomp-win/host] [--allow-dirty]
   python tools/make_release.py --windows-only [--win-xlate DIR]   # no WSL: the Windows zip without the Linux
                                                                   # translator (no Deck build), with a Python that has pip
-  python tools/make_release.py --local    # only AgeOfCalamityRecomp Setup.exe and python/ in this folder, to try the setup
+  python tools/make_release.py --local    # only AoC Recomp Setup.exe and python/ in this folder, to try the setup
 
 Output in build/release/; the sha256 of each package is printed and written next to it.
 """
@@ -44,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build" / "release"
 DL = OUT / "dl"
-TOP = "AgeOfCalamityRecomp"   # the folder each package unpacks into
+TOP = "AoC-Recomp"   # the folder each package unpacks into
 PY_EMBED = ("https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
             "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38")
 # Tcl/Tk for tkinter (the setup window), from the same Python release; unpacked with msiexec /a, never installed.
@@ -58,7 +58,7 @@ GIT = next((g for g in ("C:/Program Files/Git/cmd/git.exe",) if Path(g).is_file(
 # ._pth named after the exe, so this one file also serves "Setup (if blocked).exe": setup/ is listed for its
 # sitecustomize.py, which opens the setup only when the exe's name does not start with "python".
 PTH = "python313.zip\n.\nLib\nLib\\site-packages\n..\\installer\n..\\setup\n..\\tools\n..\\recomp\nimport site\n"
-SETUP_EXE = "AgeOfCalamityRecomp Setup"   # setup/launcher.c, with the game icon
+SETUP_EXE = "AoC Recomp Setup"   # setup/launcher.c, with the game icon
 SIGNED = "Setup (if blocked)"             # python/pythonw.exe under another name, its signature kept
 # What the Windows installer carries besides python/ and the sources: (path at HEAD, path in the package)
 INSTALLER = [("setup/setup.py", "installer/setup.py"), ("setup/texts.py", "installer/texts.py"),
@@ -123,7 +123,7 @@ def tcltk(stage: Path) -> list:
 
 
 def setup_exe(python: list, stage: Path) -> list:
-    """The two ways into the setup, as WondersBeyondRecomp's package has them: "AgeOfCalamityRecomp Setup.exe" at the
+    """The two ways into the setup, as WondersBeyondRecomp's package has them: "AoC Recomp Setup.exe" at the
     top (setup/launcher.c with the game icon, compiled here with clang and llvm-windres) and, for a PC whose Smart App
     Control refuses that unsigned program, python/Setup (if blocked).exe (pythonw.exe renamed, which keeps Python's
     signature; python313._pth lists setup/, whose sitecustomize.py opens the setup)."""
@@ -216,7 +216,7 @@ def read(p: Path, mode: int = 0o644) -> tuple:
 
 
 def install_local() -> int:
-    """AgeOfCalamityRecomp Setup.exe and python/ in this folder, as the Windows package has them, so a copy of the repository
+    """AoC Recomp Setup.exe and python/ in this folder, as the Windows package has them, so a copy of the repository
     starts the setup the same way (both are ignored by git)."""
     stage = OUT / "stage"
     python = python_embed(download_wheels(stage), stage)
@@ -231,11 +231,11 @@ def install_local() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--wsl-distro", default="archlinux", help="the development WSL distro")
-    ap.add_argument("--win-xlate", type=Path, default=Path("C:/AgeOfCalamityRecomp-win/host"),
+    ap.add_argument("--win-xlate", type=Path, default=Path("C:/AoC-Recomp-win/host"),
                     help="folder with xlate.exe and xlate.id for Windows")
     ap.add_argument("--allow-dirty", action="store_true", help="package HEAD even with uncommitted changes")
     ap.add_argument("--local", action="store_true",
-                    help="only put AgeOfCalamityRecomp Setup.exe and python/ into this folder (Windows, any Python with pip)")
+                    help="only put AoC Recomp Setup.exe and python/ into this folder (Windows, any Python with pip)")
     ap.add_argument("--windows-only", action="store_true",
                     help="no WSL: only the Windows zip, without the Linux translator (any Python with pip)")
     args = ap.parse_args()
@@ -265,8 +265,8 @@ def main() -> int:
         # On Linux build_xlate.py's exe "xlate" lands inside its project folder "xlate/": take it from publish/
         wsl(args.wsl_distro, f"cd '{wsl_path(ROOT)}' && "
                              f"bash tools/build_hactool_linux.sh '{hsrc}' '{s}/hactool-linux' && "
-                             f"mkdir -p '{s}/xlate-linux' && cp ~/AgeOfCalamityRecomp-build/xlate/publish/xlate ~/AgeOfCalamityRecomp-build/xlate/xlate.id "
-                             f"'{s}/xlate-linux/' && rm -rf '{s}/wheels' && ~/.venvs/AgeOfCalamityRecomp/bin/python -m pip download -q "
+                             f"mkdir -p '{s}/xlate-linux' && cp ~/AoC-Recomp-build/xlate/publish/xlate ~/AoC-Recomp-build/xlate/xlate.id "
+                             f"'{s}/xlate-linux/' && rm -rf '{s}/wheels' && ~/.venvs/AoC-Recomp/bin/python -m pip download -q "
                              f"--only-binary=:all: --platform win_amd64 --python-version 3.13 --implementation cp "
                              f"-d '{s}/wheels' {' '.join(WHEELS)}")
         wheels = stage / "wheels"
@@ -291,7 +291,7 @@ def main() -> int:
         for f in ("xlate", "xlate.id"):
             prebuilt.append((f"prebuilt/xlate/linux-x64/{f}", 0o755, (stage / "xlate-linux" / f).read_bytes()))
     win = windows_package(tree, prebuilt, wheels, stage)
-    outs = [(OUT / f"AgeOfCalamityRecomp-{version}-Windows.zip", write_zip, win)]
+    outs = [(OUT / f"AoC-Recomp-{version}-Windows.zip", write_zip, win)]
 
     # ---- Linux: the sources as they are
     if not args.windows_only:
@@ -300,7 +300,7 @@ def main() -> int:
         lin.append(("prebuilt/hactool/LICENSE", 0o644, lic))
         for f in ("xlate", "xlate.id"):
             lin.append((f"prebuilt/xlate/linux-x64/{f}", 0o755, (stage / "xlate-linux" / f).read_bytes()))
-        outs.append((OUT / f"AgeOfCalamityRecomp-{version}-Linux.tar.gz", write_tgz, lin))
+        outs.append((OUT / f"AoC-Recomp-{version}-Linux.tar.gz", write_tgz, lin))
     for path, writer, files in outs:
         writer(path, files)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()

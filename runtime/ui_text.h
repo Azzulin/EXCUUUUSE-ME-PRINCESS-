@@ -22,7 +22,7 @@ typedef enum {
     UI_MENU_AFTER_RESTART,    // note on a setting that is read at start
     UI_MENU_SET_BY_ENV,       // note on a setting an environment variable fixes
     UI_MENU_SAVE_FAILED,
-    UI_MENU_VERSION,          // "Age of Calamity Recomp %s, game %s": the port version and the game update, beside the title
+    UI_MENU_VERSION,          // "AoC Recomp %s, game %s": the port version and the game update, beside the title
 
     // Screen
     UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC,
@@ -225,7 +225,7 @@ typedef enum {
     UI_MENU_CHEAT_CODE_DESC, UI_MENU_CHEAT_KEY_DESC /* "%s": the buttons */, UI_MENU_CHEAT_DATA_DESC,
     UI_MENU_CHEAT_MASTER, UI_MENU_CHEAT_MASTER_DESC, UI_MENU_CHEAT_RESTORE, UI_MENU_CHEAT_RESTORE_DESC,
     UI_MENU_CHEAT_REBUILD, UI_MENU_CHEAT_REBUILD_DESC, UI_MENU_CHEAT_UNSUPPORTED, UI_MENU_CHEAT_UNSUPPORTED_DESC,
-    // the quick menu (L3+R3 held; AgeOfCalamityRecomp): frame rate, internal resolution, overlay
+    // the quick menu (L3+R3 held; AoC-Recomp): frame rate, internal resolution, overlay
     UI_MENU_QUICK_TITLE, UI_MENU_QUICK_HINT, UI_MENU_QUICK_FPS, UI_MENU_QUICK_FPS_DESC,
     UI_MENU_QUICK_RES, UI_MENU_QUICK_RES_DESC, UI_MENU_QUICK_RES_HANDHELD, UI_MENU_QUICK_RES_DOCKED,
     UI_MENU_QUICK_FULL, UI_MENU_QUICK_MARK,

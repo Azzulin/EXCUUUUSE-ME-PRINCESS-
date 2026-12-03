@@ -31,7 +31,7 @@ Ao terminar uma sessão de trabalho: atualize `docs/handover.md` (estado e próx
   compartilhada com outros jogos (o inventário marca os pacotes dos outros como `outro` ou `unreadable`).
 - Desenvolvimento: tudo compila **no PC, pelo WSL2** (`tools/build.py --work ~/acr-build gen guest host`, com o venv
   `~/.venvs/aoc`; `build.bat` na raiz). O diretório de trabalho fica no disco do Linux, nunca em `/mnt/c` ou `/mnt/d`.
-  Jogadores usam o instalador da base (`setup/`, `setup.bat` ou `AgeOfCalamityRecomp Setup.exe` no pacote), que roda
+  Jogadores usam o instalador da base (`setup/`, `setup.bat` ou `AoC Recomp Setup.exe` no pacote), que roda
   `tools/make_build.py`. Variáveis e chaves do `settings.ini` usam o prefixo `ACR_`; o log é `logs/game.log`.
 - O Steam Deck **não compila**: recebe a pasta `dist/steamdeck/` (layout em `docs/NOTES.md`, seção Steam Deck).
 - **Sincronizar com a base:** o remoto `acr` aponta para `eliasm4r/AgeOfCalamityRecomp`; `git fetch acr` e
@@ -71,8 +71,13 @@ Este repositório pode ficar público. Dados do jogo vivem fora dele e tudo deri
 - **AgeOfCalamityRecomp** (`eliasm4r/AgeOfCalamityRecomp`, GPL-3.0, clonado em `refs/eliasm4r-aoc`) começou da nossa
   0.1.5: o código dele pode ser trazido direto. **Decisão do dono (2026-11-29): a base do projeto passa a ser o
   código dele, com os nossos extras por cima** (menu pt-BR, `tools/dump_paths.py`, docs em pt-BR, leitura do
-  `aoc.ini` antigo), para puxar as próximas versões dele por merge. Os nomes passam a ser os dele (`ACR_`,
-  `settings.ini`, `game.log`).
+  `aoc.ini` antigo), para puxar as próximas versões dele por merge. **Desde 2026-12-03 (pedido do autor na issue #30) o
+  projeto volta a se chamar AoC Recomp** no pacote (`AoC-Recomp-<v>-Windows.zip`), no instalador (`AoC Recomp
+  Setup.exe`), no executável (`AoC-Recomp.exe` / `AoC-Recomp` / `AoC-Recomp.sh`), nos atalhos, na janela e na distro
+  WSL (`AoC-Recomp`). `AgeOfCalamityRecomp` só aparece como crédito e na compatibilidade com instalações da 0.3.9
+  (`LEGACY` em `tools/make_build.py` e `setup/setup.py`). Ficam os nomes internos da base: prefixo `ACR_`,
+  `settings.ini`, `game.log`. Num merge da base, todo `AgeOfCalamityRecomp` novo vira `AoC-Recomp` (em texto para
+  o jogador, `AoC Recomp`).
 - Endereços do nxnative (`main+0x...`) valem para o build 1.3.0 com os build IDs de `tools/data/known-builds.json`;
   conferir os bytes originais no nosso dump antes de usar qualquer um.
 

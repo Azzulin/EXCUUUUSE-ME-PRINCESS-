@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Age of Calamity Recomp build on Linux (WSL2 or native Linux): generates the game's C and compiles it with clang + ninja.
+"""AoC Recomp build on Linux (WSL2 or native Linux): generates the game's C and compiles it with clang + ninja.
 
 Steps (each one skips what is already done):
 
@@ -11,12 +11,12 @@ Steps (each one skips what is already done):
              superlinearly (measured: ~40 % less time); they are compiled first so they do not hold up the end.
 3. `dist`  — links the executable and assembles the single folder for the Deck.
 
-Keep the work folder on the Linux disk (e.g. ~/AgeOfCalamityRecomp-build), not under /mnt/c or /mnt/d: compiling on the Windows
+Keep the work folder on the Linux disk (e.g. ~/AoC-Recomp-build), not under /mnt/c or /mnt/d: compiling on the Windows
 disk through WSL is many times slower. Only the finished folder (dist) goes to the Windows disk.
 
 Usage (at the repository root):
-    python3 tools/build.py --work ~/AgeOfCalamityRecomp-build            # gen + guest, on every core
-    python3 tools/build.py --work ~/AgeOfCalamityRecomp-build --jobs 8   # limits the cores (each giant uses up to ~2-4 GB of RAM)
+    python3 tools/build.py --work ~/AoC-Recomp-build            # gen + guest, on every core
+    python3 tools/build.py --work ~/AoC-Recomp-build --jobs 8   # limits the cores (each giant uses up to ~2-4 GB of RAM)
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # double quotes and there is no rm; the runtime takes its Win32 files (platform/win32.c, *_win.*). For tests on a
 # Windows PC with a Vulkan GPU; the Steam Deck build is the Linux one (dist).
 WIN = os.name == "nt"
-EXE = "AgeOfCalamityRecomp.exe" if WIN else "AgeOfCalamityRecomp"
+EXE = "AoC-Recomp.exe" if WIN else "AoC-Recomp"
 
 # Flags of the generated code, as in Astral Chain (tools/build_game.py GEN_FLAGS).
 GEN_FLAGS = ["-O1", "-fno-strict-aliasing", "-Wno-return-type", "-Wno-unused-label", "-fvisibility=hidden",
@@ -235,7 +235,7 @@ def vma_include() -> Path:
 
 def runtime_sources() -> list[Path]:
     """Every runtime/*.c, *.cpp, platform/*.c, ui/*.cpp and Dear ImGui, without the files of the other system (Win32); on
-    Windows also runtime/AgeOfCalamityRecomp.rc (the AgeOfCalamityRecomp.exe manifest: per-monitor DPI and the UTF-8 code page)."""
+    Windows also runtime/AoC-Recomp.rc (the AoC-Recomp.exe manifest: per-monitor DPI and the UTF-8 code page)."""
     pats = ("*.c", "*.cpp", "*.rc", "platform/*.c", "ui/*.cpp", "third_party/imgui/*.cpp",
             "third_party/imgui/backends/*.cpp", "third_party/FidelityFX/sdk/src/shared/*.cpp",
             "third_party/FidelityFX/sdk/src/backends/vk/*.cpp", "third_party/FidelityFX/sdk/src/components/*/*.cpp")
@@ -335,7 +335,7 @@ def font_inc(out: Path) -> None:
 
 
 def step_host(args, gen: Path, lib: Path) -> Path:
-    """Compiles the runtime and links <work>/host/AgeOfCalamityRecomp with libacr_guest.a."""
+    """Compiles the runtime and links <work>/host/AoC-Recomp with libacr_guest.a."""
     cc, ninja = need("clang"), need("ninja")
     out = args.work / "host"
     out.mkdir(parents=True, exist_ok=True)
@@ -369,7 +369,7 @@ def step_host(args, gen: Path, lib: Path) -> Path:
         "  rspfile_content = $in_newline",
         "  description = link $out",
     ] + ffx_rule()
-    if WIN:   # runtime/AgeOfCalamityRecomp.rc, as in Astral Chain's tools/build_game.py (MIT); windres writes no depfile
+    if WIN:   # runtime/AoC-Recomp.rc, as in Astral Chain's tools/build_game.py (MIT); windres writes no depfile
         windres = shutil.which("llvm-windres") or need("windres")
         lines += ["rule rc", f"  command = {windres} -I {shell_arg(RUNTIME)} -I {shell_arg(ROOT / 'assets')} -O coff $in -o $out",
                   "  description = rc $in"]
@@ -377,7 +377,7 @@ def step_host(args, gen: Path, lib: Path) -> Path:
     for src in runtime_sources() + [out / "modules.c"]:
         o = runtime_object(out, src)
         if src.suffix == ".rc":
-            lines.append(f"build {ninja_escape(o)}: rc {ninja_escape(src)} | {ninja_escape(RUNTIME / 'AgeOfCalamityRecomp.manifest')} "
+            lines.append(f"build {ninja_escape(o)}: rc {ninja_escape(src)} | {ninja_escape(RUNTIME / 'AoC-Recomp.manifest')} "
                          f"{ninja_escape(ROOT / 'assets' / 'icon.ico')}")
         else:
             lines.append(f"build {ninja_escape(o)}: {runtime_rule(src)} {ninja_escape(src)}")
@@ -522,7 +522,7 @@ def step_dist(args, gen: Path, lib: Path) -> Path:
         o = runtime_object(out, src)
         lines.append(f"build {ninja_escape(o)}: {runtime_rule(src)} {ninja_escape(src)}")
         objs.append(o)
-    exe = out / "AgeOfCalamityRecomp"
+    exe = out / "AoC-Recomp"
     lines.append(f"build {ninja_escape(exe)}: link " + " ".join(ninja_escape(o) for o in objs) + f" {ninja_escape(lib)}")
     lines.append(f"default {ninja_escape(exe)}")
     build_file = args.work / "dist.ninja"
@@ -534,7 +534,7 @@ def step_dist(args, gen: Path, lib: Path) -> Path:
     if need_glibc > GLIBC_MAX:
         sys.exit(f"ERROR: {exe} needs GLIBC_{need_glibc[0]}.{need_glibc[1]}, above the sniper's {GLIBC_MAX}")
     print(f"dist: executable ready in {time.time() - t0:.0f} s, needs GLIBC_{need_glibc[0]}.{need_glibc[1]} at most")
-    # The shader translator (Ryujinx 1.3.2, NativeAOT), also against the sniper: the runtime looks for it next to AgeOfCalamityRecomp
+    # The shader translator (Ryujinx 1.3.2, NativeAOT), also against the sniper: the runtime looks for it next to AoC-Recomp
     # (gfx_shader.c init_paths). tools/build_xlate.py redoes the identity on each build; here only when missing.
     xl = args.work / "xlate"
     # The launcher package carries the translator ready (prebuilt/xlate/linux-x64, made by tools/make_release.py from the
@@ -556,14 +556,14 @@ def step_dist(args, gen: Path, lib: Path) -> Path:
 
 
 LAUNCHER = """#!/bin/sh
-# Age of Calamity Recomp starter in the Deck folder (tools/build.py dist). Driver caches go next to the game, on the
+# AoC Recomp starter in the Deck folder (tools/build.py dist). Driver caches go next to the game, on the
 # SD card, not in ~/.cache (internal storage).
 here="$(cd "$(dirname "$0")" && pwd)"
 export MESA_SHADER_CACHE_DIR="$here/mesa-cache"
 export MESA_SHADER_CACHE_MAX_SIZE=4G
 mkdir -p "$here/mesa-cache" "$here/logs"
 # FTP from Windows drops the executable bit: make sure the executables run
-[ -x "$here/AgeOfCalamityRecomp" ] || chmod +x "$here/AgeOfCalamityRecomp" 2>/dev/null
+[ -x "$here/AoC-Recomp" ] || chmod +x "$here/AoC-Recomp" 2>/dev/null
 [ -x "$here/xlate" ] || chmod +x "$here/xlate" 2>/dev/null
 # the previous session goes compressed to logs/sessions/ (named after the time it ended; the 60 newest are kept);
 # ./logs.sh lists and sums them up
@@ -574,16 +574,20 @@ if [ -s "$here/logs/game.log" ]; then
     ls -1t "$here/logs/sessions/"*.log.gz 2>/dev/null | tail -n +61 | xargs -r rm -f
 fi
 cd "$here"
-exec "$here/AgeOfCalamityRecomp" "$@"
+exec "$here/AoC-Recomp" "$@"
 """
 
+# The starter's name up to 0.3.9, kept only in a folder that already had it (assemble_dist, install-shortcut.sh).
+LEGACY_LAUNCHER = """#!/bin/sh
+exec "$(cd "$(dirname "$0")" && pwd)/AoC-Recomp.sh" "$@"
+"""
 
 # First settings of the Deck folder (cfg.c: "key = value", without the ACR_ prefix). Frame rate and mode come from the
 # runtime's "deck" profile (30 fps, handheld).
-INI_DECK = """# Age of Calamity Recomp settings. The menu (Minus+Plus) and the quick menu (hold L3+R3) write here.
+INI_DECK = """# AoC Recomp settings. The menu (Minus+Plus) and the quick menu (hold L3+R3) write here.
 """
 
-README_DECK = """Hyrule Warriors: Age of Calamity - native port for the Steam Deck (AgeOfCalamityRecomp)
+README_DECK = """Hyrule Warriors: Age of Calamity - native port for the Steam Deck (AoC Recomp)
 =====================================================================================
 
 Personal use only: this folder contains the game (from your own console). Do not share it.
@@ -594,13 +598,13 @@ INSTALL (once)
 2. Open Konsole inside the folder and run once:   sh install-shortcut.sh
    (it makes the files executable and puts the game in the SteamOS application menu)
 3. Steam > Games > "Add a Non-Steam Game" > tick
-   "Hyrule Warriors: Age of Calamity (AgeOfCalamityRecomp)" > Add Selected Programs.
+   "Hyrule Warriors: Age of Calamity (AoC Recomp)" > Add Selected Programs.
 4. Back in Game Mode, the game is in your library under "Non-Steam".
 
 FIRST TEST (Konsole, inside the folder)
-  ./AgeOfCalamityRecomp --selftest                         should end with "selftest: passed"
-  ACR_GPU=null ACR_TRACE=perf ./AgeOfCalamityRecomp.sh     no picture; should print "fps: ... (30.0 fps)" lines (Ctrl+C to quit)
-  ./AgeOfCalamityRecomp.sh                                 the game (the first time translates shaders: stutters until the cache fills)
+  ./AoC-Recomp --selftest                         should end with "selftest: passed"
+  ACR_GPU=null ACR_TRACE=perf ./AoC-Recomp.sh     no picture; should print "fps: ... (30.0 fps)" lines (Ctrl+C to quit)
+  ./AoC-Recomp.sh                                 the game (the first time translates shaders: stutters until the cache fills)
 
 LOGS (power, temperature and fps of each session)
   ./logs.sh list                       one line per session played: date, minutes, fps, watts, temperatures
@@ -635,27 +639,31 @@ GOING EASY ON THE DECK
   - Steam's performance menu ("..." button > battery) can also limit the TDP and the refresh rate.
 
 FILES
-  AgeOfCalamityRecomp, AgeOfCalamityRecomp.sh, lib/            the program
+  AoC-Recomp, AoC-Recomp.sh, lib/            the program
   exefs/, romfs/, romfs-index.bin   the game (romfs/dlc-*.bin are the DLCs; without them the game runs without DLC)
   settings.ini                      your settings (never overwritten by updates)
   profile/, logs/, mesa-cache/ saves, logs and shader cache (created while playing)
   logs.sh, tools/          log readers (logs/sessions/ keeps the earlier sessions)
-UPDATING: copy only "AgeOfCalamityRecomp" over the old one (and "lib/" if it changed). The romfs does not change.
+UPDATING: copy only "AoC-Recomp" over the old one (and "lib/" if it changed). The romfs does not change.
 """
 
 
 # Registers the game as a desktop application (~/.local/share/applications) with the folder's current path: the
 # "Add a Non-Steam Game" window lists those applications, and a loose script on the SD card does not show in it.
 INSTALL_SH = """#!/bin/sh
-# Creates the Age of Calamity Recomp shortcut in the SteamOS application menu. Run once (Desktop Mode, Konsole):
+# Creates the AoC Recomp shortcut in the SteamOS application menu. Run once (Desktop Mode, Konsole):
 #   sh install-shortcut.sh
 # Then: Steam > Games > "Add a Non-Steam Game" > tick "Hyrule Warriors: Age of Calamity".
 here="$(cd "$(dirname "$0")" && pwd)"
-chmod +x "$here/AgeOfCalamityRecomp" "$here/AgeOfCalamityRecomp.sh" "$here/xlate"
+chmod +x "$here/AoC-Recomp" "$here/AoC-Recomp.sh" "$here/xlate"
+# A folder copied over one of 0.3.9 (names of the base, AgeOfCalamityRecomp): the old program goes, the old starter
+# starts the new one (a Steam shortcut made then points to it) and the old menu entry gives way to this one.
+rm -f "$here/AgeOfCalamityRecomp" "$HOME/.local/share/applications/AgeOfCalamityRecomp.desktop"
+[ ! -f "$here/AgeOfCalamityRecomp.sh" ] || printf '%s\\n' '#!/bin/sh' 'exec "$(cd "$(dirname "$0")" && pwd)/AoC-Recomp.sh" "$@"' > "$here/AgeOfCalamityRecomp.sh"
 mkdir -p "$HOME/.local/share/applications"
-f="$HOME/.local/share/applications/AgeOfCalamityRecomp.desktop"
-printf '%s\\n' '[Desktop Entry]' 'Type=Application' 'Name=Hyrule Warriors: Age of Calamity (AgeOfCalamityRecomp)' \\
-    'Comment=Native port (personal use)' "Exec=$here/AgeOfCalamityRecomp.sh" "Path=$here" 'Terminal=false' 'Categories=Game;' \\
+f="$HOME/.local/share/applications/AoC-Recomp.desktop"
+printf '%s\\n' '[Desktop Entry]' 'Type=Application' 'Name=Hyrule Warriors: Age of Calamity (AoC Recomp)' \\
+    'Comment=Native port (personal use)' "Exec=$here/AoC-Recomp.sh" "Path=$here" 'Terminal=false' 'Categories=Game;' \\
     'Icon=applications-games' > "$f"
 chmod +x "$f"
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null
@@ -665,7 +673,7 @@ echo "Now: Steam > Games > Add a Non-Steam Game > tick Hyrule Warriors: Age of C
 
 
 def assemble_dist(args, exe: Path, sysroot: Path, host: Path, xl: Path) -> Path:
-    """dist/steamdeck/: AgeOfCalamityRecomp, AgeOfCalamityRecomp.sh, lib/libSDL3.so.0, exefs/, romfs-index.bin and romfs/ (the 10.9 GiB romfs.bin is only
+    """dist/steamdeck/: AoC-Recomp, AoC-Recomp.sh, lib/libSDL3.so.0, exefs/, romfs-index.bin and romfs/ (the 10.9 GiB romfs.bin is only
     copied with --with-romfs: on the Deck copying it once is enough; the DLC images always go). Saves, settings.ini, logs/ and mesa-cache/ are never touched."""
     dist = Path(args.dist).expanduser().resolve()
     (dist / "lib").mkdir(parents=True, exist_ok=True)
@@ -677,8 +685,8 @@ def assemble_dist(args, exe: Path, sysroot: Path, host: Path, xl: Path) -> Path:
             return
         shutil.copy2(src, dst)
 
-    copy(exe, dist / "AgeOfCalamityRecomp")
-    (dist / "AgeOfCalamityRecomp").chmod(0o755)
+    copy(exe, dist / "AoC-Recomp")
+    (dist / "AoC-Recomp").chmod(0o755)
     copy(xl / "xlate", dist / "xlate")
     (dist / "xlate").chmod(0o755)
     shutil.copy2(xl / "xlate.id", dist / "xlate.id")
@@ -686,8 +694,13 @@ def assemble_dist(args, exe: Path, sysroot: Path, host: Path, xl: Path) -> Path:
     for f in ("main", "subsdk0", "sdk", "main.npdm"):
         copy(args.exefs / f, dist / "exefs" / f)
     copy(host / "romfs-index.bin", dist / "romfs-index.bin")
-    (dist / "AgeOfCalamityRecomp.sh").write_text(LAUNCHER)
-    (dist / "AgeOfCalamityRecomp.sh").chmod(0o755)
+    (dist / "AoC-Recomp.sh").write_text(LAUNCHER)
+    (dist / "AoC-Recomp.sh").chmod(0o755)
+    # A folder built by 0.3.9 (the base's name, AgeOfCalamityRecomp): the old program goes and the old starter, which a
+    # Steam shortcut made then points to, starts the new one.
+    (dist / "AgeOfCalamityRecomp").unlink(missing_ok=True)
+    if (dist / "AgeOfCalamityRecomp.sh").is_file():
+        (dist / "AgeOfCalamityRecomp.sh").write_text(LEGACY_LAUNCHER)
     (dist / "README.txt").write_text(README_DECK, encoding="utf-8")
     (dist / "install-shortcut.sh").write_text(INSTALL_SH, encoding="utf-8")
     (dist / "install-shortcut.sh").chmod(0o755)
@@ -767,7 +780,7 @@ def touch_changed_sources(work: Path) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--work", type=Path, required=True, help="build folder on the Linux disk (e.g. ~/AgeOfCalamityRecomp-build)")
+    ap.add_argument("--work", type=Path, required=True, help="build folder on the Linux disk (e.g. ~/AoC-Recomp-build)")
     ap.add_argument("--exefs", type=Path, default=ROOT / "build" / "v130" / "exefs")
     ap.add_argument("--jobs", type=int, default=0, help="cores (default: all)")
     ap.add_argument("--regen", action="store_true", help="generate the C again")

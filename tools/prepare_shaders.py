@@ -6,12 +6,12 @@ until both are done its draws are skipped (objects missing, effects blinking for
 finally needs it stalls for hundreds of milliseconds. Here every shader of the game is found statically (the GLSLC
 outputs in `main` and in the RDB containers of the RomFS and of each DLC, read as tools/census_shaders.py does) and its default variant
 (every texture slot a 2D texture, float vertex inputs and colour outputs, as TotK's recomp prepares its shaders) is
-written next to AgeOfCalamityRecomp.exe in the record layouts of runtime/gfx_shader.c:
+written next to AoC-Recomp.exe in the record layouts of runtime/gfx_shader.c:
 
     seed-programs.bin  "ACSPRG": stage, length, c1 length, code hash, control section, code, c1
     seed-answers.bin   "ACSANS": stage, code hash, input id (zero: the runtime finds it), answers, priority
 
-Then `AgeOfCalamityRecomp.exe --prepare-shaders` translates every record into the shader cache, writes
+Then `AoC-Recomp.exe --prepare-shaders` translates every record into the shader cache, writes
 shader-prepared.bin and, except on NVIDIA, whose disk cache never gives these back (vk_pipeline.c
 vk_pipeline_prepare_shaders), builds each variant's stage library or compute pipeline once into the GPU driver's own
 disk cache. The variants play meets with other answers are recorded by the game itself (shader-answers.bin) and warmed at
@@ -20,7 +20,7 @@ each start. The seed files are deleted at the end; game-derived output stays in 
 A driver whose shader compiler crashes on a variant crashes on it in every run: the journal the run leaves names the
 variants it was building, so only the driver step runs again (--warm-shaders), up to RETRIES times, without them.
 
-    python3 tools/prepare_shaders.py <folder holding AgeOfCalamityRecomp.exe> [--work build/v130] [--no-run]
+    python3 tools/prepare_shaders.py <folder holding AoC-Recomp.exe> [--work build/v130] [--no-run]
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ ANS_PACKED = 147
 ANS_REC = 4 + 32 + 32 + ANS_PACKED + 1
 JOURNAL = "shader-prepare-journal.bin"  # vk_pipeline.c skip_init: a 64-byte slot per worker, input id first
 RETRIES = 3
-EXE = "AgeOfCalamityRecomp.exe" if os.name == "nt" else "AgeOfCalamityRecomp"
+EXE = "AoC-Recomp.exe" if os.name == "nt" else "AoC-Recomp"
 
 
 def rdb_shaders(f, base: int, size: int):
@@ -145,7 +145,7 @@ def driver_crashed(out: Path) -> bool:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("dest", type=Path, help="folder holding AgeOfCalamityRecomp.exe")
+    ap.add_argument("dest", type=Path, help="folder holding AoC-Recomp.exe")
     ap.add_argument("--work", type=Path, default=ROOT / "build" / "v130", help="romfs.bin and exefs/ (build/v130)")
     ap.add_argument("--no-run", action="store_true", help="write the seed files only")
     a = ap.parse_args(argv)

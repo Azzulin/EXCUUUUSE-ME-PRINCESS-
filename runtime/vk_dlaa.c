@@ -1,6 +1,6 @@
 // DLAA: NVIDIA DLSS at the scene's own size (ACR_DLAA, settings.ini dlaa). NGX is loaded at run time from the driver's
 // NGX core (_nvngx.dll, found through HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore); the DLSS model
-// (nvngx_dlss.dll) is loaded by NGX from the folder of AgeOfCalamityRecomp. No NVIDIA SDK code or header is compiled in: the few
+// (nvngx_dlss.dll) is loaded by NGX from the folder of AoC-Recomp. No NVIDIA SDK code or header is compiled in: the few
 // NGX types used are declared here from the SDK's documented ABI, the way the Metroid Dread recomp's dlss.c reaches
 // the core (read for behaviour only).
 //
@@ -240,7 +240,7 @@ static void ngx_init(void) {
         p_geti(caps, "SuperSampling.NeedsUpdatedDriver", &driver);
     }
     N.available = avail != 0;
-    rt_log("dlaa: NGX up; DLSS %s%s", avail ? "available" : "NOT available (is nvngx_dlss.dll next to AgeOfCalamityRecomp?)",
+    rt_log("dlaa: NGX up; DLSS %s%s", avail ? "available" : "NOT available (is nvngx_dlss.dll next to AoC-Recomp?)",
            driver ? "; the driver needs an update" : "");
 #endif
 }

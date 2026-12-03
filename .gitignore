@@ -55,10 +55,10 @@ Thumbs.db
 # Pieces only the release packages carry (tools/make_release.py)
 /prebuilt/
 /python/
-/AgeOfCalamityRecomp-report.zip
+/AoC-Recomp-report.zip
 
-# The setup's own files (setup/setup.py) and the pieces the Windows package puts beside AgeOfCalamityRecomp.exe
+# The setup's own files (setup/setup.py) and the pieces the Windows package puts beside AoC-Recomp.exe
 /setup.ini
 /launcher.ini
 /setup-error.txt
-/AgeOfCalamityRecomp Setup.exe
+/AoC Recomp Setup.exe

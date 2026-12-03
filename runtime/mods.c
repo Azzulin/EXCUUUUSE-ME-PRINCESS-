@@ -13,7 +13,7 @@
 //
 // ExeFS patch files: an .ips or .pchtxt file in the exefs folder or in atmosphere/exefs_patches/<name>/ is for the game
 // when its build id is main's (an IPS file's name, a pchtxt file's @nsobid line); others are another version's and
-// counted. The setup builds every mod's files into patch sets and writes build-cache/exefs.status next to AgeOfCalamityRecomp
+// counted. The setup builds every mod's files into patch sets and writes build-cache/exefs.status next to AoC-Recomp
 // (tools/exefs_patches.py has the format): a file whose line is missing or has another content hash waits for the
 // rebuild at start (cheats.c), and its mod stays off until then.
 #include <ctype.h>
@@ -170,7 +170,7 @@ static int same_build(const char *hex, size_t n) {
     return 1;
 }
 
-// build-cache/exefs.status next to AgeOfCalamityRecomp, read once; "" when there is none.
+// build-cache/exefs.status next to AoC-Recomp, read once; "" when there is none.
 static const char *exefs_status(void) {
     static char *text;
     if (text) return text;

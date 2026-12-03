@@ -1,6 +1,6 @@
-// AgeOfCalamityRecomp entry: reserves the guest address space, parses the command line and runs one mode.
+// AoC-Recomp entry: reserves the guest address space, parses the command line and runs one mode.
 //
-//   AgeOfCalamityRecomp [--exefs DIR] [--romfs DIR] [--profile DIR] <mode>
+//   AoC-Recomp [--exefs DIR] [--romfs DIR] [--profile DIR] <mode>
 //     --selftest        layout, dispatch table and host-function registry; needs no game files
 //     --probe-mods      the mods folder scan, order and switches (mods.c); needs no game files
 //     --probe-loader    load and relocate the modules, check them against the measured 1.2.1 values
@@ -33,7 +33,7 @@
 // ---- logging, tracing, hashing
 unsigned rt_trace;
 
-// Log file. Every game run also writes its log to logs\game.log next to AgeOfCalamityRecomp, so a player has one to attach to a report
+// Log file. Every game run also writes its log to logs\game.log next to AoC-Recomp, so a player has one to attach to a report
 // and to read, whatever started it: a front end such as RecompLauncher sends stderr to a file of its own that the
 // player does not see, so a run with stderr in a file writes both (run_game.py and `2> file` keep theirs). Each start moves the earlier logs to game.1.log .. game.4.log. A file stops at 64 MiB
 // (ACR_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first so that
@@ -217,7 +217,7 @@ static void crash_handler(const PlatCrash *x) {
     if (plat_xchg32(&busy, 1)) plat_exit(71);
     char d[160];
     uintptr_t rip = x->rip;
-    rt_logf("FATAL: %s (%#x) at host %p (AgeOfCalamityRecomp+%#llx)", x->what, x->code, (void *)rip, (unsigned long long)x->offset);
+    rt_logf("FATAL: %s (%#x) at host %p (AoC-Recomp+%#llx)", x->what, x->code, (void *)rip, (unsigned long long)x->offset);
     if (x->access >= 0)
         rt_logf(", %s address %#llx", x->access == 1 ? "writing" : x->access == 8 ? "executing" : "reading",
                 (unsigned long long)x->addr);
@@ -226,7 +226,7 @@ static void crash_handler(const PlatCrash *x) {
     if (f) rt_logf("  in lifted function f_%llx = %s\n", (unsigned long long)f, ldr_describe(f, d, sizeof d));
     for (int i = 0; i < x->nframes; i++) {   // abort and invalid parameter: where the host code called it
         uint64_t g = lifted_function(x->frames[i]);
-        rt_logf("  host frame %2d: AgeOfCalamityRecomp+%#llx", i, (unsigned long long)(x->frames[i] - (rip - x->offset)));
+        rt_logf("  host frame %2d: AoC-Recomp+%#llx", i, (unsigned long long)(x->frames[i] - (rip - x->offset)));
         if (g) rt_logf(" in lifted function f_%llx", (unsigned long long)g);
         rt_log_raw("\n", 1);
     }
@@ -447,8 +447,8 @@ static int usage(const char *argv0) {
 }
 
 // Paths for a copied folder (tools/package_build.py). Per path: ACR_EXEFS, ACR_ROMFS, ACR_PROFILE_DIR, else the
-// folder next to AgeOfCalamityRecomp (exefs with main.npdm, romfs with romfs.bin, any profile folder) if it is there, else the
-// path baked in at build time. A relative value is relative to AgeOfCalamityRecomp's folder.
+// folder next to AoC-Recomp (exefs with main.npdm, romfs with romfs.bin, any profile folder) if it is there, else the
+// path baked in at build time. A relative value is relative to AoC-Recomp's folder.
 static char pp_exefs[PLAT_PATH_MAX * 2], pp_romfs[PLAT_PATH_MAX * 2], pp_profile[PLAT_PATH_MAX * 2];
 
 static const char *portable_path(const char *dir, const char *var, const char *sub, const char *must, char *out, size_t cap,
@@ -475,7 +475,7 @@ static void portable_paths(RtConfig *c) {
     *cut = 0;
     c->exefs = portable_path(exe, "ACR_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs, c->exefs);
     c->romfs = portable_path(exe, "ACR_ROMFS", "romfs", "romfs.bin", pp_romfs, sizeof pp_romfs, c->romfs);
-    // A portable folder (exefs/ beside AgeOfCalamityRecomp: the Steam Deck folder of tools/build.py dist) keeps its saves beside it
+    // A portable folder (exefs/ beside AoC-Recomp: the Steam Deck folder of tools/build.py dist) keeps its saves beside it
     // too, in profile/ created on first use: the path baked in at build time belongs to the build machine.
     static char pp_profile_new[PLAT_PATH_MAX * 2];
     const char *profile_fallback = c->profile;
@@ -540,7 +540,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-loader")) return probe_loader();
     if (!strcmp(mode, "--probe-cfg")) return probe_cfg();
 #ifdef _WIN32
-    if (!strcmp(mode, "--probe-dpi")) return probe_dpi();   // the Win32 DPI awareness of AgeOfCalamityRecomp.manifest
+    if (!strcmp(mode, "--probe-dpi")) return probe_dpi();   // the Win32 DPI awareness of AoC-Recomp.manifest
 #endif
     if (!strcmp(mode, "--probe-mods")) return probe_mods();
     if (!strcmp(mode, "--probe-kernel")) return probe_kernel();

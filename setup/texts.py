@@ -9,8 +9,8 @@ TEXTS = {
     "installed_here": "The game is already installed here. Update installs this version over it without your NSPs: "
                       "only what changed is redone, and your saves and settings are kept.",
     "plain_folder": "Choose a full path with plain letters only (no accents or special signs), such as "
-                    "C:\\Games\\AgeOfCalamityRecomp.",
-    "long_folder": "This path is too long. Choose a shorter one, such as C:\\Games\\AgeOfCalamityRecomp.",
+                    "C:\\Games\\AoC-Recomp.",
+    "long_folder": "This path is too long. Choose a shorter one, such as C:\\Games\\AoC-Recomp.",
     "busy_folder": "This folder already holds other files. Choose an empty folder or a new one.",
     "t_unpack": "Copy the game's code",
     "source_folder": "All my files are in one folder",
@@ -39,7 +39,7 @@ TEXTS = {
     "no_folder": "This folder does not exist.",
     "targets": "Where will you play?",
     "windows": "On this PC (Windows)",
-    "windows_note": "Builds the game for this computer. It goes into the Start Menu as AgeOfCalamityRecomp.",
+    "windows_note": "Builds the game for this computer. It goes into the Start Menu as AoC Recomp.",
     "shortcut": "Also create a desktop shortcut",
     "deck": "On a Steam Deck",
     "deck_linux": "On this PC (Linux or Steam Deck)",
@@ -94,7 +94,7 @@ TEXTS = {
     "play_failed": "Could not start the game: {error}",
     "report": "Report a problem...",
     "reporting": "Making the report...",
-    "report_done": "AgeOfCalamityRecomp-report.zip is made (logs and PC details, nothing of the game). Drag it into the page that opened "
+    "report_done": "AoC-Recomp-report.zip is made (logs and PC details, nothing of the game). Drag it into the page that opened "
                    "in your browser.",
     "report_failed": "The report could not be made.",
     "game_folder": "Game folder",

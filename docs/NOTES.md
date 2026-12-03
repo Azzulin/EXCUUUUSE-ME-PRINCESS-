@@ -19,7 +19,7 @@ half comes from nxnative's and MacNativeGames' Age of Calamity profiles.
         |                                   |
         | recomp/ (ARM64 to C lifter)       | shader extraction (G2S/_DOK/main)
         v                                   v
- generated/*.c  --clang/lld-->  AgeOfCalamityRecomp (executable)     SPIR-V (Ryujinx translator, separate process)
+ generated/*.c  --clang/lld-->  AoC-Recomp (executable)     SPIR-V (Ryujinx translator, separate process)
                                    |
              runtime/: kernel, IPC, nn::*, audio, RomFS, NVN front end, Vulkan back end, SDL3
 ```
@@ -163,8 +163,8 @@ Target: Steam Deck (LCD or OLED), SteamOS 3.8 or newer. The Deck compiles nothin
 
 ```
 steamdeck/
-  AgeOfCalamityRecomp                    Linux x86-64 executable (recompiled game code + runtime)
-  AgeOfCalamityRecomp.sh                 starter: Mesa shader cache next to the game, creates logs/, keeps the last 60 sessions
+  AoC-Recomp                    Linux x86-64 executable (recompiled game code + runtime)
+  AoC-Recomp.sh                 starter: Mesa shader cache next to the game, creates logs/, keeps the last 60 sessions
   logs.sh            logs: list, summary, live, system, detailed on|off, bundle
   lib/libSDL3.so.0       SDL 3.4 from the sniper sysroot (the executable looks in $ORIGIN/lib first)
   exefs/                 main, subsdk0, sdk, main.npdm
@@ -180,10 +180,10 @@ steamdeck/
   SteamOS. Opus and libvpx are built in.
 - On the Deck: Desktop Mode, copy the folder, run `sh install-shortcut.sh` once, then add the game as a non-Steam game
   and play in Game Mode.
-- Updating: run `dist` again and copy `AgeOfCalamityRecomp` (the rest only changes with the game); saves and `settings.ini` stay.
+- Updating: run `dist` again and copy `AoC-Recomp` (the rest only changes with the game); saves and `settings.ini` stay.
 - The runtime has a "deck" profile (`cfg.c`, `ACR_DEVICE_PROFILE=auto|desktop|deck`, detected through DMI): full screen
   1280x800, vsync, **30 fps** and handheld mode, the game's own lighter render resolution.
-- Copying over FTP from Windows loses the executable bit: `chmod +x AgeOfCalamityRecomp AgeOfCalamityRecomp.sh` once (`AgeOfCalamityRecomp.sh` also tries by itself).
+- Copying over FTP from Windows loses the executable bit: `chmod +x AoC-Recomp AoC-Recomp.sh` once (`AoC-Recomp.sh` also tries by itself).
 
 ### Quick menu (hold L3+R3)
 
@@ -322,7 +322,7 @@ Differential tests against Unicorn, on the game's own code:
 
 | Milestone | Result |
 |---|---|
-| `AgeOfCalamityRecomp --selftest` | 3 modules, 101,212 functions in the dispatch table, 19 ns per lookup |
+| `AoC-Recomp --selftest` | 3 modules, 101,212 functions in the dispatch table, 19 ns per lookup |
 | Loading | `main` 142,157 relocations, `subsdk0` 19,177, `sdk` 31,396; all imports resolved |
 | Main loop | **30.0 fps**, present interval 2, game clock 0.999-1.000x real time |
 | NVN | 8,756 `ProgramSetShaders` at start, about 490 textures, 9 pools |

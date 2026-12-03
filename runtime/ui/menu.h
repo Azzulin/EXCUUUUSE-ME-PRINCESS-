@@ -63,7 +63,7 @@ int menu_font_check(void);
 // ---- what the menu asks of the platform side (gfx_window_win.c, gfx_window_sdl.c)
 void gfx_window_apply_settings(void);     // ACR_FULLSCREEN or ACR_WINDOW_SIZE changed: the window follows
 void gfx_window_request_close(void);      // as the window's close button: the process ends
-void gfx_window_request_restart(void);    // the same, then AgeOfCalamityRecomp starts again with the same command line
+void gfx_window_request_restart(void);    // the same, then AoC-Recomp starts again with the same command line
 int gfx_window_monitor_size(int *w, int *h);   // pixels of the monitor the window is on; 0 when unknown
 double gfx_window_refresh_hz(void);            // its refresh rate (ACR_FPS_LIMIT=display); 0 when unknown
 unsigned gfx_window_dpi(void);                 // the window's DPI (96 at 100% display scale); any thread

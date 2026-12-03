@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Brings a player's saves and settings from AoC Recomp 0.1.x into this build (AgeOfCalamityRecomp base).
+"""Brings a player's saves and settings from AoC Recomp 0.1.x into this build (0.3.9 and later, on the AgeOfCalamityRecomp base).
 
 AoC Recomp 0.1.x kept everything next to its executable (aoc.exe / aoc): settings in aoc.ini, saves and the local
 account in profile/, mods in mods/, the game data in romfs/. This build keeps the same profile/ layout next to
-AgeOfCalamityRecomp(.exe), but its settings file is settings.ini. The tool:
+AoC-Recomp(.exe), but its settings file is settings.ini. The tool:
 
   - copies profile/ (saves, save backups, the local account, which names the save folders); a profile/ the new folder
     already has is kept aside as profile.before-migration-<time> first, never overwritten or deleted;
@@ -20,7 +20,7 @@ same (an old folder updated in place: only the settings step has work). Standard
   python3 tools/migrate_from_aoc.py --from "<old folder>" [--to "<new game folder>"] [--move-romfs] [--dry-run]
 
 --from: the old game folder (with aoc.exe or aoc), or the old package/repository (its dist/aoc-windows or
-dist/aoc-deck is used). --to: the new game folder (with AgeOfCalamityRecomp(.exe)), or an install/repository root
+dist/aoc-deck is used). --to: the new game folder (with AoC-Recomp(.exe)), or an install/repository root
 (its dist/windows or dist/steamdeck); default: this repository's game folder for this system.
 """
 from __future__ import annotations
@@ -34,11 +34,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OLD_EXES = ("aoc.exe", "aoc")
-NEW_EXES = ("AgeOfCalamityRecomp.exe", "AgeOfCalamityRecomp")
+# AgeOfCalamityRecomp(.exe): the name 0.3.9 used (the base's), in a folder not built again since
+NEW_EXES = ("AoC-Recomp.exe", "AoC-Recomp", "AgeOfCalamityRecomp.exe", "AgeOfCalamityRecomp")
 # Settings from AoC Recomp 0.1.x not carried over: diagnostics for the NVIDIA device loss of issues #17/#23/#26,
 # fixed in this build (vkCmdDrawIndirect through the recorder thread); crumb_draws slows the GPU a lot.
 DROPPED_KEYS = {"vk_recorder", "crumb_draws"}
-SETTINGS_HEADER = "# AgeOfCalamityRecomp settings. The menu (F1, or Minus + Plus) writes here.\n"
+SETTINGS_HEADER = "# AoC Recomp settings. The menu (F1, or Minus + Plus) writes here.\n"
 
 
 def say(text: str) -> None:
@@ -183,7 +184,7 @@ def main(argv=None) -> int:
         return 1
     new = new_game_folder(args.dst.expanduser())
     if not new:
-        say(f"ERROR: no AgeOfCalamityRecomp game in {args.dst} (build it first; looked also in dist/windows and "
+        say(f"ERROR: no AoC Recomp game in {args.dst} (build it first; looked also in dist/windows and "
             "dist/steamdeck)")
         return 1
     say(f"from: {old}\nto:   {new}" + ("\n(dry run: nothing is changed)" if args.dry_run else ""))

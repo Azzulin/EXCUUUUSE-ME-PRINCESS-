@@ -1594,3 +1594,12 @@ Lidas as issues com movimento depois da sessão 20 (#13, #17, #23, #24, #25 e a 
 - Versão 0.3.9 (a da base). `main` avançado até a migração e empurrado; tag `v0.3.9`; release publicada com os
   pacotes Windows (72,2 MB) e Linux (5,9 MB) e notas bilíngues. Avisos nas issues #17, #23 e #26.
 - Ambiente do pacote registrado no handover (hactool baixado, links no WSL, `xlate.exe` feito no WSL).
+
+## Sessão 24 — 2026-12-03 (notebook): limpeza de disco e o nome de volta para AoC Recomp
+
+- Disco: apagados `build/` (14 GB com o RomFS mesclado), `dist/`, `~/aoc-build` e as partes geradas de `~/acr-build`
+  no WSL (de 13 para 6,9 GB usados). `C:oc-win` (1,4 GB) e a compactação do `ext4.vhdx` ficaram para o dono.
+- Issue #30: o eliasm4r pediu o nosso nome no pacote e no instalador e o crédito na Overview do RecompLauncher.
+  Respondida com desculpas (foi o agente que copiou o nome da base na migração). O nome volta a ser AoC Recomp em
+  70 arquivos, com compatibilidade para instalações da 0.3.9 (pasta, distro WSL, venv, MSYS2, atalho da Steam no
+  Deck). README diz que são projetos separados. Testes das ferramentas: 55 OK.

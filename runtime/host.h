@@ -18,7 +18,7 @@
 // ---- logging and results
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // "[host] <msg>\n" to the log, one write
 void sysmon_start(void);   // sysmon.c: starts the machine telemetry lines ("sys:"), once; a no-op off Linux
-// The log is stderr plus, in a game run whose stderr is not a file, logs\game.log next to AgeOfCalamityRecomp (main.c log_open).
+// The log is stderr plus, in a game run whose stderr is not a file, logs\game.log next to AoC-Recomp (main.c log_open).
 // rt_logf and rt_log_raw write to both without the prefix and the newline: crash reports, fatal errors, guest output.
 void rt_logf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void rt_vlogf(const char *fmt, va_list ap);
@@ -193,8 +193,8 @@ extern const RtFileHash rt_exefs_sha256[];                 // tools/data/expecte
 extern const int rt_exefs_sha256_count;
 extern const char rt_default_exefs[], rt_default_romfs[], rt_default_profile[];
 extern const int rt_game_version;                          // the game build: 110 (1.1.0), 121 (1.2.1) or 143 (1.4.3)
-#define RT_PORT_NAME "Age of Calamity Recomp"                // window title, menu, system info, Vulkan app name
-#define RT_PORT_NAME_W L"Age of Calamity Recomp"
+#define RT_PORT_NAME "AoC Recomp"                // window title, menu, system info, Vulkan app name
+#define RT_PORT_NAME_W L"AoC Recomp"
 extern const char rt_port_version[];                       // VERSION at the build's root: 0.1.0, 0.1.0+973c626 in a release
 #define RT_V110 (rt_game_version == 110)                    // 1.1.0: its own boot constants and data slots
 #define RT_V143 (rt_game_version >= 143)
@@ -337,7 +337,7 @@ typedef struct { const char *exefs, *romfs, *profile; int boot; double seconds; 
 const RtConfig *rt_config(void);
 void rt_boot_event(const char *what, Cpu *c, const char *detail);   // checkpoint log; "nvn" ends --boot
 void rt_boot(void);                                        // boot.c
-// Modes of AgeOfCalamityRecomp. main.c has run mem_init and parsed the paths; each mode calls ldr_load itself if it needs the
+// Modes of AoC-Recomp. main.c has run mem_init and parsed the paths; each mode calls ldr_load itself if it needs the
 // modules, registers its host functions, then seals (hostfn_seal, or implicitly at the first rt_call). Return the
 // process exit code.
 int probe_cfg(void);                                       // cfg_probe.c

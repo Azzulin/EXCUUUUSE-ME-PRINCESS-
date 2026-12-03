@@ -1,4 +1,4 @@
-// "AgeOfCalamityRecomp Setup.exe": a small program that carries the game icon and starts the setup with the signed
+// "AoC Recomp Setup.exe": a small program that carries the game icon and starts the setup with the signed
 // Python beside it (python/Setup (if blocked).exe, pythonw.exe under another name), as WondersBeyondRecomp's
 // installer/launcher.c does. It is the one program of the package without a signature, so Smart App Control may refuse
 // it; the README then points at python/Setup (if blocked).exe, which is the same setup.

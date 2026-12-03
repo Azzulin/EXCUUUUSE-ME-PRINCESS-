@@ -126,6 +126,24 @@ partir de 100 s, `AOC_TRACE=perf`, vigia de travada).
 
 ## 6. Próximos passos (em ordem)
 
+**Sessão 24 (2026-12-03): o nome volta a ser AoC Recomp (issue #30).** O eliasm4r pediu que o pacote e o instalador
+usem o nosso nome e que a página do RecompLauncher tenha o crédito com o link. Feito no código (commit desta sessão):
+pacote `AoC-Recomp-<v>-Windows.zip` / `-Linux.tar.gz`, `AoC Recomp Setup.exe`, `AoC-Recomp.exe` / `AoC-Recomp.sh`,
+atalho "AoC Recomp", pasta `%LOCALAPPDATA%\AoC-Recomp`, distro WSL `AoC-Recomp`, título da janela e do menu "AoC
+Recomp", `runtime/AoC-Recomp.rc`/`.manifest`. Quem instalou a 0.3.9 continua com a pasta, a distro, a venv, a pasta
+de trabalho e o MSYS2 de então (`LEGACY` em `tools/make_build.py` e `setup/setup.py`, links `~/AoC-Recomp-build` e
+`~/.venvs/AoC-Recomp` criados sozinhos); no Deck o `AgeOfCalamityRecomp.sh` antigo vira um repasse para o novo
+(`build.py` `assemble_dist` e `install-shortcut.sh`), então o atalho da Steam não quebra. Medido: `tests/test_tools.py`
+55 testes OK; `install-shortcut.sh` e os links testados no WSL com pastas falsas. **Não medido:** build completo
+com os nomes novos (os builds foram apagados na limpeza da seção 3).
+Falta: (1) o dono pôr o crédito com o link na Overview da página no recomplauncher.com (não está no
+`recomplauncher.json`); (2) release nova com os nomes novos, depois de um build do zero e de abrir o jogo no Windows e
+no Deck; as notas devem dizer que no Deck basta copiar a pasta nova por cima e rodar `sh install-shortcut.sh` de novo;
+(3) no merge da 0.4.0 da base (34 commits; renomeia `dist/` para `dist/AgeOfCalamityRecomp*` e traz um hook que
+recusa commits com linha de coautor), aplicar a regra de nomes do `AGENTS.md`. No WSL de desenvolvimento já existem
+`~/AoC-Recomp-build -> ~/acr-build` e `~/.venvs/AoC-Recomp -> ~/.venvs/aoc` (nomes que o `make_release.py` espera);
+o `xlate.exe` do pacote vai para `C:/AoC-Recomp-win/host`.
+
 **Sessão 5 (2026-11-09) — ler primeiro; o plano passo a passo está em `docs/proxima-sessao.md`.**
 
 - **Release v0.3.9 publicada (2026-11-29, sessão 23 parte 4)**: <https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/releases/tag/v0.3.9>.

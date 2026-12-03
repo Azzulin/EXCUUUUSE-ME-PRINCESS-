@@ -82,7 +82,7 @@ void flight_init(void) {
     const char *d = cfg_get("ACR_FLIGHT_DIR");
     char tmp[PLAT_PATH_MAX];
     if (d && *d) snprintf(tmp, sizeof tmp, "%s", d);
-    else {   // <exe dir>/../flight: build/flight for build/v121*/AgeOfCalamityRecomp
+    else {   // <exe dir>/../flight: build/flight for build/v121*/AoC-Recomp
         char *slash = plat_exe_path(tmp, sizeof tmp) ? plat_last_sep(tmp) : NULL;
         if (slash) snprintf(slash, sizeof tmp - (size_t)(slash - tmp), "/../flight");
         else snprintf(tmp, sizeof tmp, "flight");
@@ -284,7 +284,7 @@ static void dump_main(void *arg) {
         free(have), free(j);
         return;
     }
-    fprintf(f, "# AgeOfCalamityRecomp flight dump: %s at frame %llu, interval %.1f ms\n", j->why, (unsigned long long)j->trig_frame,
+    fprintf(f, "# AoC Recomp flight dump: %s at frame %llu, interval %.1f ms\n", j->why, (unsigned long long)j->trig_frame,
             j->trig_interval_us / 1000.0);
     fprintf(f, "frame\tt_ms\tinterval_ms");
     for (int k = 0; k < PERF_N; k++) fprintf(f, "\t%s", blocked_names[k]);

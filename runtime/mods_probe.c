@@ -1,4 +1,4 @@
-// --probe-mods: the mods folder scan, its order and switches (mods.c). Builds a mods folder of its own next to AgeOfCalamityRecomp,
+// --probe-mods: the mods folder scan, its order and switches (mods.c). Builds a mods folder of its own next to AoC-Recomp,
 // scans it and removes it. Needs no game files.
 #include <stdio.h>
 #include <string.h>

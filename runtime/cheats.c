@@ -6,7 +6,7 @@
 //
 // Code cheats (opcode 0 writes into main's code) cannot be applied here: the game's code is lifted C. tools/cheats.py
 // turns the code cheats of every mod into patch sets cheat_<hash> when the game is built and writes
-// build-cache\cheats.status next to AgeOfCalamityRecomp, one line per cheat: name hash, content hash, kind, buttons, note
+// build-cache\cheats.status next to AoC-Recomp, one line per cheat: name hash, content hash, kind, buttons, note
 // (tools/cheats.py has the format). A cheat whose status line is missing or has another content hash was added or
 // edited after the build: a data cheat runs anyway, a code cheat waits for the setup to run again.
 //
@@ -51,7 +51,7 @@ typedef struct {
 static Cheat *g_cheats;
 static int g_n, g_cap, g_vm;   // g_vm: some cheat needs cheats_frame
 static char g_file[64];        // "<build id>.txt"
-static char g_dir[PLAT_PATH_MAX];   // the folder of AgeOfCalamityRecomp, with a trailing separator
+static char g_dir[PLAT_PATH_MAX];   // the folder of AoC-Recomp, with a trailing separator
 static int g_files;            // mods whose file was read
 static uint64_t g_main, g_main_size, g_code_end;   // main's image; its code with the padding up to .rodata
 

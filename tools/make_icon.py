@@ -1,4 +1,4 @@
-"""Makes the game icon (assets/icon.ico for AgeOfCalamityRecomp.exe and the setup window, assets/icon.png for Linux) from the key art.
+"""Makes the game icon (assets/icon.ico for AoC-Recomp.exe and the setup window, assets/icon.png for Linux) from the key art.
 
   python tools/make_icon.py              # the crop in use (heroes)
   python tools/make_icon.py --crop link  # another crop; --list shows them

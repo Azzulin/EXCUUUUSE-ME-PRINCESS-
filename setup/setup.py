@@ -1,4 +1,4 @@
-"""The setup and launcher of AgeOfCalamityRecomp: one plain tkinter window, for Windows and Linux.
+"""The setup and launcher of AoC Recomp: one plain tkinter window, for Windows and Linux.
 
 Build view: the player picks the folder with their own dump and the platforms, and the setup runs tools/make_build.py,
 reading its protocol ("@@PLAN <id> <title>", "@@STEP <id> <run|ok|fail|skip> <text>", "@@NEED wsl", "@@DONE ok|fail";
@@ -8,12 +8,12 @@ update ("Update" installs this version over it; make_build.py redoes only what c
 Installed view, after a build: Play, Report a problem and the game folder. No settings here: they are in the game's own
 menu (F1), which writes settings.ini.
 
-Started by "AgeOfCalamityRecomp Setup.exe" in the Windows package (python/pythonw.exe renamed, see sitecustomize.py), by
+Started by "AoC Recomp Setup.exe" in the Windows package (python/pythonw.exe renamed, see sitecustomize.py), by
 setup.sh on Linux, or with "python setup/setup.py". Its own settings live in setup.ini at the top of the install folder.
 
 Two places it runs from:
   - the Windows package (tools/make_release.py), as installer/setup.py next to installer/sources.zip: the player picks
-    an install folder (%LOCALAPPDATA%\\AgeOfCalamityRecomp by default), the setup unpacks sources.zip there, copies
+    an install folder (%LOCALAPPDATA%\\AoC-Recomp by default), the setup unpacks sources.zip there, copies
     python/ and the setup exe beside it, and builds there. A newer package over the same folder is the update.
     "installer/setup.py --prepare --game-dir DIR" (RecompLauncher's prepare step) unpacks into the package's own
     folder and runs make_build.py --prepare without a window;
@@ -43,7 +43,7 @@ BUNDLE = HERE.parent                 # the folder the setup was started from
 SOURCES = HERE / "sources.zip"       # only in the Windows package: the repository and the prebuilt tools
 PACKAGED = SOURCES.is_file()
 ROOT = BUNDLE                        # the install folder, where the game is built; chosen in the window when PACKAGED
-SETUP_EXE = "AgeOfCalamityRecomp Setup.exe"
+SETUP_EXE = "AoC Recomp Setup.exe"
 LONGEST_FOLDER = 100
 WIN = os.name == "nt"
 BASE_ID, UPDATE_ID, DLC_PREFIX = "01002B00111A2000", "01002B00111A2800", "01002B00111A3"
@@ -81,8 +81,23 @@ def game_dir(root=None):
     return (root or ROOT) / "dist" / ("windows" if WIN else "steamdeck")
 
 
+# Up to 0.3.9 the package used the base's name, AgeOfCalamityRecomp, for the game's executable, the install folder, the
+# shortcut and the WSL distro. An install made then keeps working until it is built again under the new names.
+LEGACY = "AgeOfCalamityRecomp"
+
+
+def game_exe(root=None):
+    """The game's executable (on Linux the program the .sh next to it starts): AoC-Recomp, or the name 0.3.9 gave it."""
+    folder = game_dir(root)
+    for name in ("AoC-Recomp", LEGACY):
+        exe = folder / (name + ".exe" if WIN else name)
+        if exe.is_file():
+            return exe
+    return folder / ("AoC-Recomp.exe" if WIN else "AoC-Recomp")
+
+
 def game_ready(root=None):
-    return (game_dir(root) / ("AgeOfCalamityRecomp.exe" if WIN else "AgeOfCalamityRecomp")).is_file()
+    return game_exe(root).is_file()
 
 
 def updatable(root=None):
@@ -102,11 +117,13 @@ def default_install():
     if (BUNDLE / "tools" / "make_build.py").is_file():   # already unpacked here (RecompLauncher, or chosen before)
         return BUNDLE
     if not WIN:
-        return Path.home() / "AgeOfCalamityRecomp"
-    local = os.environ.get("LOCALAPPDATA", "")
-    if local and local.isascii():
-        return Path(local) / "AgeOfCalamityRecomp"
-    return Path(os.environ.get("SystemDrive", "C:") + "\\") / "AgeOfCalamityRecomp"
+        parent = Path.home()
+    else:
+        local = os.environ.get("LOCALAPPDATA", "")
+        parent = Path(local) if local and local.isascii() else Path(os.environ.get("SystemDrive", "C:") + "\\")
+    if ours(parent / LEGACY) and not (parent / "AoC-Recomp").exists():   # installed by 0.3.9 or earlier
+        return parent / LEGACY
+    return parent / "AoC-Recomp"
 
 
 def install_problem(text):
@@ -175,7 +192,7 @@ def open_path(path):
 
 
 # ---- Windows shortcuts (IShellLinkW through COM, as WondersBeyondRecomp's installer/steps.py makes them)
-SHORTCUT_NAME = "AgeOfCalamityRecomp"
+SHORTCUT_NAME = "AoC Recomp"
 
 
 def create_shortcut(link, target, folder):
@@ -366,8 +383,9 @@ class Build:
             return
         if WIN:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, creationflags=0x08000000)
-            subprocess.run(["wsl", "-d", distro or "AgeOfCalamityRecomp", "-e", "pkill", "-f", "tools/build.py"],
-                           capture_output=True, creationflags=0x08000000)
+            for name in [distro] if distro else ["AoC-Recomp", LEGACY]:   # the managed distro, under either name
+                subprocess.run(["wsl", "-d", name, "-e", "pkill", "-f", "tools/build.py"],
+                               capture_output=True, creationflags=0x08000000)
         else:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -691,7 +709,7 @@ class App:
         if path:
             folder = Path(path)
             if folder.is_dir() and any(folder.iterdir()) and not ours(folder):   # e.g. D:\Games: a folder inside it
-                folder = folder / "AgeOfCalamityRecomp"
+                folder = folder / "AoC-Recomp"
             self.install.set(str(folder))
 
     def toggle_details(self):
@@ -864,10 +882,11 @@ class App:
     def make_shortcuts(self):
         """The game in the Start Menu, and on the desktop when the box is ticked: shortcuts to the game's own exe, which
         carries the icon (the setup exe is Python's signed pythonw.exe and keeps Python's icon)."""
-        exe = game_dir() / "AgeOfCalamityRecomp.exe"
+        exe = game_exe()
         folders = [shell_folder(0x02)] + ([shell_folder(0x10)] if self.shortcut.get() else [])   # Programs, Desktop
         for folder in folders:
             try:
+                (folder / (LEGACY + ".lnk")).unlink(missing_ok=True)   # the shortcut 0.3.9 made, under the base's name
                 create_shortcut(folder / (SHORTCUT_NAME + ".lnk"), exe, game_dir())
             except OSError as error:
                 self.add_log(f"shortcut in {folder}: {error}")
@@ -906,9 +925,9 @@ class App:
         folder = game_dir()
         try:
             if WIN:
-                self.game = subprocess.Popen([str(folder / "AgeOfCalamityRecomp.exe")], cwd=str(folder), creationflags=0x08000000)
+                self.game = subprocess.Popen([str(game_exe())], cwd=str(folder), creationflags=0x08000000)
             else:
-                self.game = subprocess.Popen(["sh", str(folder / "AgeOfCalamityRecomp.sh")], cwd=str(folder), start_new_session=True)
+                self.game = subprocess.Popen(["sh", str(game_exe()) + ".sh"], cwd=str(folder), start_new_session=True)
         except OSError as error:
             self.status.set(T["play_failed"].format(error=error))
             return
@@ -1018,7 +1037,7 @@ def main():
     if WIN:
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AgeOfCalamityRecomp.Setup")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AoCRecomp.Setup")
         except (AttributeError, OSError):
             pass
     try:

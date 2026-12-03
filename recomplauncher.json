@@ -1,7 +1,7 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "AgeOfCalamityRecomp",
+  "name": "AoC Recomp",
   "repo": "Azzulin/EXCUUUUSE-ME-PRINCESS-",
   "game": {
     "kind": "folder",
@@ -14,7 +14,7 @@
     "timeout": 14400
   },
   "start": {
-    "program": ["dist/windows/AgeOfCalamityRecomp.exe", "dist/steamdeck/AgeOfCalamityRecomp.sh"]
+    "program": ["dist/windows/AoC-Recomp.exe", "dist/steamdeck/AoC-Recomp.sh"]
   },
   "requires": ["start", "files.folder"],
   "config": [

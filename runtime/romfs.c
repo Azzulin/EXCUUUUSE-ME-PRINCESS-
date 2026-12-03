@@ -3,7 +3,7 @@
 // Read-only game RomFS backed by the player's extracted image.
 //
 // Input: <romfs>/romfs.bin (rt_config()->romfs), whose six IVFC levels and SHA-256 tools/extract.py verified, and
-// romfs-index.bin next to AgeOfCalamityRecomp (ACR_ROMFS_INDEX overrides), which tools/romfs_index.py wrote together with
+// romfs-index.bin next to AoC-Recomp (ACR_ROMFS_INDEX overrides), which tools/romfs_index.py wrote together with
 // romfs_config.h. fs_init checks the index's SHA-256 and layout and the image size. The full 17 GB hash runs only with
 // ACR_ROMFS_VERIFY=full; a proof file (.romfs-verified-v1 next to the index, or in ACR_ROMFS_PROOF_DIR) keyed by
 // the file's volume, file id, size and times skips it on later starts, ACR_ROMFS_VERIFY=force ignores the proof.
@@ -573,7 +573,7 @@ static void overlay_init(void) {
 }
 
 // ---- start
-// romfs-index.bin next to AgeOfCalamityRecomp, or ACR_ROMFS_INDEX.
+// romfs-index.bin next to AoC-Recomp, or ACR_ROMFS_INDEX.
 static void index_path(char *out, size_t cap) {
     const char *e = cfg_get("ACR_ROMFS_INDEX");
     if (e && *e) {
@@ -596,7 +596,7 @@ static void load_index(void) {
     else strcpy(index_dir, ".");
     uint64_t sz = 0;
     index_bytes = plat_file_read(path, &sz);
-    if (!index_bytes) rt_fatal("RomFS index %s missing (tools/build_game.py writes it next to AgeOfCalamityRecomp)", path);
+    if (!index_bytes) rt_fatal("RomFS index %s missing (tools/build_game.py writes it next to AoC-Recomp)", path);
     need(sz >= 24 && sz < (128 << 20), "index size");
     index_size = (size_t)sz;
     uint8_t d[32];
@@ -635,7 +635,7 @@ static void init_once(void *param) {
     const char *dir = rt_config()->romfs;
     need(snprintf(image_file, sizeof image_file, "%s/romfs.bin", dir) < (int)sizeof image_file, "image path");
     image = open_read(image_file);
-    if (!image) rt_fatal("RomFS image %s missing; put romfs.bin into the romfs folder next to AgeOfCalamityRecomp or set ACR_ROMFS",
+    if (!image) rt_fatal("RomFS image %s missing; put romfs.bin into the romfs folder next to AoC-Recomp or set ACR_ROMFS",
                          image_file);
     PlatFileId sz;
     need(plat_file_id(image, &sz), "image size");

@@ -36,20 +36,20 @@ it much further; this repository follows it and adds a Portuguese menu and its o
 
 ## Install
 
-1. Download **`AgeOfCalamityRecomp-<version>-Windows.zip`** (or **`-Linux.tar.gz`**) from the
+1. Download **`AoC-Recomp-<version>-Windows.zip`** (or **`-Linux.tar.gz`**) from the
    [latest release](https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/releases/latest) and extract it anywhere (on
    Linux, where the game should live).
-2. Start **`AgeOfCalamityRecomp Setup.exe`** (on Linux, `sh setup.sh`; it needs `python3-tk`, or `tk` on Arch and
+2. Start **`AoC Recomp Setup.exe`** (on Linux, `sh setup.sh`; it needs `python3-tk`, or `tk` on Arch and
    SteamOS).
 3. In the setup window:
-   - on Windows, choose where to install the game (about 26 GB; `%LOCALAPPDATA%\AgeOfCalamityRecomp` by default);
+   - on Windows, choose where to install the game (about 26 GB; `%LOCALAPPDATA%\AoC-Recomp` by default);
    - pick the folder holding your game files (NSP, XCI, NSZ or XCZ) and `prod.keys` with **Browse...**. A check mark
      next to the base game, update 1.3.0 and `prod.keys` means they were found (DLC are optional). The files can
      have any name and the folder can hold other games: each package is identified by its contents. If your files
      are in different places, choose **I choose each file on its own**;
    - tick **Windows (this PC)**, **Steam Deck / Linux**, or both;
    - press **Build**. The first time takes **20 to 30 minutes**; **Show details** shows the full log.
-4. Press **Play**. Later, start the game from the **AgeOfCalamityRecomp** shortcut. Its settings are in the game:
+4. Press **Play**. Later, start the game from the **AoC Recomp** shortcut. Its settings are in the game:
    press **F1**, or Minus + Plus on a controller.
 
 The setup downloads the free build tools it needs (about 2 GB: a compiler, and on Windows a private WSL Linux for the
@@ -149,7 +149,7 @@ PC. Do not share the folders it makes.
 start again; keep a copy of both first. Use a save from update 1.3.0 or older.
 
 **DLSS / FSR 3.1 is greyed out.** NVIDIA DLSS needs an RTX card and `nvngx_dlss.dll` next to
-`AgeOfCalamityRecomp.exe` (the Windows build downloads it). Or set **Upscaler** to Automatic or AMD FSR 3.1.
+`AoC-Recomp.exe` (the Windows build downloads it). Or set **Upscaler** to Automatic or AMD FSR 3.1.
 
 **The first battle stutters.** Shaders are translated the first time they show up, then kept. An antivirus scanning
 every file also slows the first start: add the install folder to its exclusions.
@@ -160,7 +160,7 @@ recreated.
 
 ## Reporting a problem
 
-In the setup window, press **Report a problem...**: it makes `AgeOfCalamityRecomp-report.zip` (logs and your PC's
+In the setup window, press **Report a problem...**: it makes `AoC-Recomp-report.zip` (logs and your PC's
 details, nothing of the game, your user name replaced by `user`) and opens the
 [issue form](https://github.com/Azzulin/EXCUUUUSE-ME-PRINCESS-/issues). Press <kbd>F8</kbd> when you see a glitch so
 the logs mark the moment. On a Steam Deck, `./logs.sh bundle` makes the archive. Never attach game files, `prod.keys`

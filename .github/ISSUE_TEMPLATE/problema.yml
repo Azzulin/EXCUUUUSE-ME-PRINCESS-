@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Português:** descreva o problema e anexe o `AgeOfCalamityRecomp-report.zip` (botão **Report a problem...** do instalador; no Steam Deck, `./logs.sh bundle`, que gera `logs/bundle-<data>.tar.gz`). O arquivo traz registros e dados do PC, nada do jogo.
-        **English:** describe the problem and attach `AgeOfCalamityRecomp-report.zip` (the setup's **Report a problem...** button; on a Steam Deck, `./logs.sh bundle`, which makes `logs/bundle-<date>.tar.gz`). It holds logs and PC details, nothing of the game.
+        **Português:** descreva o problema e anexe o `AoC-Recomp-report.zip` (botão **Report a problem...** do instalador; no Steam Deck, `./logs.sh bundle`, que gera `logs/bundle-<data>.tar.gz`). O arquivo traz registros e dados do PC, nada do jogo.
+        **English:** describe the problem and attach `AoC-Recomp-report.zip` (the setup's **Report a problem...** button; on a Steam Deck, `./logs.sh bundle`, which makes `logs/bundle-<date>.tar.gz`). It holds logs and PC details, nothing of the game.
 
         Nunca anexe arquivos do jogo, `prod.keys` ou saves. / Never attach game files, `prod.keys` or saves.
   - type: input
@@ -49,7 +49,7 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: Relatório / Report (AgeOfCalamityRecomp-report.zip ou/or bundle-*.tar.gz)
+      label: Relatório / Report (AoC-Recomp-report.zip ou/or bundle-*.tar.gz)
       description: Arraste o zip para cá (e capturas de tela, se ajudarem). / Drag the zip here (and screenshots, if they help).
   - type: checkboxes
     id: own

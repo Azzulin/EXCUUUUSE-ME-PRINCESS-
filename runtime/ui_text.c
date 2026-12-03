@@ -27,7 +27,7 @@ typedef struct { const char *lang; const char *const *text; } Row;
     [UI_SWKBD_CANCEL] = cancel, [UI_SWKBD_PAD_HINT] = hint, LANG_NAMES
 
 static const char *const text_en[UI_TEXT_COUNT] = {
-    [UI_MENU_QUICK_TITLE] = "Age of Calamity Recomp  ·  quick menu",
+    [UI_MENU_QUICK_TITLE] = "AoC Recomp  ·  quick menu",
     [UI_MENU_QUICK_HINT] = "Hold L3+R3 to open or close. B closes.",
     [UI_MENU_QUICK_FPS] = "Frame rate",
     [UI_MENU_QUICK_FPS_DESC] = "Images per second. 30 is the original game, 60 is smoother and uses about twice the "
@@ -43,7 +43,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_PAD_LOST_HINT] = "The game is paused. Connect a controller, or press a key to play on the keyboard.",
     SWKBD("Text entry", "Enter a name", "Horse", "OK", "Cancel", "Controller: A = OK, B = Cancel"),
 
-    [UI_MENU_TITLE] = "Age of Calamity Recomp",
+    [UI_MENU_TITLE] = "AoC Recomp",
     [UI_MENU_TAB_SCREEN] = "Screen", [UI_MENU_TAB_GAME] = "Game", [UI_MENU_TAB_MODS] = "Mods", [UI_MENU_TAB_SOUND] = "Sound",
     [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_ADVANCED] = "Advanced",
     [UI_MENU_TAB_LANGUAGE] = "Language",
@@ -404,7 +404,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_VK_VALIDATION] = "Validation layer",
     [UI_MENU_VK_VALIDATION_DESC] = "For debugging only: checks every Vulkan call and slows the game a lot.",
     [UI_MENU_VK_VALIDATION_MISSING] = "The validation layer is not installed.",
-    [UI_MENU_DLAA_MISSING] = "DLSS is not available: it needs an NVIDIA RTX card and nvngx_dlss.dll, which the Windows build downloads. Build again, or put the file next to AgeOfCalamityRecomp.exe, and restart. Or set the upscaler to Automatic or AMD FSR 3.1.",
+    [UI_MENU_DLAA_MISSING] = "DLSS is not available: it needs an NVIDIA RTX card and nvngx_dlss.dll, which the Windows build downloads. Build again, or put the file next to AoC-Recomp.exe, and restart. Or set the upscaler to Automatic or AMD FSR 3.1.",
     [UI_MENU_FXAA_DLAA_ON] = "off while DLSS / FSR 3.1 is on",
     [UI_MENU_VK_DYN_VERTEX] = "Dynamic vertex state",
     [UI_MENU_VK_DYN_VERTEX_DESC] = "Forces this Vulkan feature on or off. The default depends on your GPU.",
@@ -479,7 +479,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
 
 // French: the keyboard, and the whole menu and overlay (menu language "fr").
 static const char *const text_fr[UI_TEXT_COUNT] = {
-    [UI_MENU_QUICK_TITLE] = "Age of Calamity Recomp  ·  menu rapide",
+    [UI_MENU_QUICK_TITLE] = "AoC Recomp  ·  menu rapide",
     [UI_MENU_QUICK_HINT] = "Maintenez L3+R3 pour ouvrir ou fermer. B ferme.",
     [UI_MENU_QUICK_FPS] = "Images par seconde",
     [UI_MENU_QUICK_FPS_DESC] = "Nombre d'images par seconde. 30 est le jeu d'origine, 60 est plus fluide et demande "
@@ -496,7 +496,7 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_PAD_LOST_HINT] = "Le jeu est en pause. Connectez une manette, ou appuyez sur une touche pour jouer au clavier.",
     SWKBD("Saisie de texte", "Entrez un nom", "Cheval", "OK", "Annuler", "Manette : A = OK, B = Annuler"),
 
-    [UI_MENU_TITLE] = "Age of Calamity Recomp",
+    [UI_MENU_TITLE] = "AoC Recomp",
     [UI_MENU_TAB_SCREEN] = "Écran", [UI_MENU_TAB_GAME] = "Jeu", [UI_MENU_TAB_MODS] = "Mods", [UI_MENU_TAB_SOUND] = "Son",
     [UI_MENU_TAB_CONTROLS] = "Commandes", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_ADVANCED] = "Avancé",
     [UI_MENU_TAB_LANGUAGE] = "Langue",
@@ -869,7 +869,7 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_VK_VALIDATION_DESC] = "Pour le débogage uniquement : vérifie chaque appel Vulkan et ralentit beaucoup le "
                                    "jeu.",
     [UI_MENU_VK_VALIDATION_MISSING] = "La couche de validation n'est pas installée.",
-    [UI_MENU_DLAA_MISSING] = "DLSS n'est pas disponible : il faut une carte NVIDIA RTX et nvngx_dlss.dll, que le build Windows télécharge. Relancez le build, ou mettez le fichier à côté de AgeOfCalamityRecomp.exe, et redémarrez. Ou réglez le moteur sur Automatique ou AMD FSR 3.1.",
+    [UI_MENU_DLAA_MISSING] = "DLSS n'est pas disponible : il faut une carte NVIDIA RTX et nvngx_dlss.dll, que le build Windows télécharge. Relancez le build, ou mettez le fichier à côté de AoC-Recomp.exe, et redémarrez. Ou réglez le moteur sur Automatique ou AMD FSR 3.1.",
     [UI_MENU_FXAA_DLAA_ON] = "inactif avec DLSS / FSR 3.1",
     [UI_MENU_VK_DYN_VERTEX] = "État des sommets dynamique",
     [UI_MENU_VK_DYN_VERTEX_DESC] = "Force cette fonction Vulkan. La valeur par défaut dépend de votre carte graphique.",
@@ -1356,7 +1356,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_MODS_EXEFS_OTHER] = "Os patches de código dele (exefs) são para outra versão do jogo.",
     [UI_MENU_MODS_EXEFS_ON] = "Patches de código em uso: %d arquivos.",
     [UI_MENU_MODS_REPLACES_BUILTIN] = "Patches de código em uso: %d arquivos. Eles substituem o patch do próprio port " "%s, que fica desligado enquanto este mod está ligado.",
-    [UI_MENU_QUICK_TITLE] = "Age of Calamity Recomp  ·  menu rápido",
+    [UI_MENU_QUICK_TITLE] = "AoC Recomp  ·  menu rápido",
     [UI_MENU_QUICK_FPS_DESC] = "Imagens por segundo. 30 é o jogo original; 60 fica mais fluido e usa cerca do dobro de "
                                "CPU. 120 ou mais é experimental e precisa de um monitor rápido.",
     [UI_MENU_QUICK_RES] = "Modo do console",
@@ -1366,7 +1366,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_QUICK_RES_DOCKED] = "TV (na base)",
     [UI_MENU_PAD_LOST] = "Controle desconectado",
     [UI_MENU_PAD_LOST_HINT] = "O jogo está pausado. Conecte um controle ou aperte uma tecla para jogar no teclado.",
-    [UI_MENU_TITLE] = "Age of Calamity Recomp",
+    [UI_MENU_TITLE] = "AoC Recomp",
     [UI_MENU_TAB_LANGUAGE] = "Idioma",
     [UI_MENU_VERSION] = "Configurações  ·  versão %s  ·  jogo %s",
     [UI_MENU_FULLSCREEN_DESC] = "Ocupa a tela inteira. F11 também alterna.",
@@ -1528,7 +1528,7 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
                                  "por parte. 0 desliga.",
     [UI_MENU_VK_VALIDATION_DESC] = "Só para depuração: confere cada chamada Vulkan e deixa o jogo bem mais lento.",
     [UI_MENU_DLAA_MISSING] = "DLSS indisponível: precisa de uma placa NVIDIA RTX e do nvngx_dlss.dll, que a build do "
-                             "Windows baixa. Gere de novo ou ponha o arquivo ao lado do AgeOfCalamityRecomp.exe e "
+                             "Windows baixa. Gere de novo ou ponha o arquivo ao lado do AoC-Recomp.exe e "
                              "reinicie. Ou mude o ampliador para Automático ou AMD FSR 3.1.",
     [UI_MENU_FXAA_DLAA_ON] = "desligado com DLSS / FSR 3.1 ligado",
     [UI_MENU_VK_DYN_VERTEX_DESC] = "Força este recurso do Vulkan a ligar ou desligar. O padrão depende da GPU.",

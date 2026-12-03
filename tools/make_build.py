@@ -1,7 +1,7 @@
 """Builds the game from the player's own dump, start to finish, for the setup (setup/setup.py) or by hand.
 
 Runs on Windows (the release's embedded Python, or MSYS2's) and on Linux (the system python3: this script needs only
-the standard library; the tools it calls run in ~/.venvs/AgeOfCalamityRecomp, which the tools step makes).
+the standard library; the tools it calls run in ~/.venvs/AoC-Recomp, which the tools step makes).
 
 Steps (each prints "@@STEP <id> <run|ok|fail|skip> <text>"; "@@PROGRESS <0-1> <seconds left>" is the whole build's
 progress; every other line is log; the last line is "@@DONE ok|fail"; "@@NEED wsl" asks the setup to offer installing
@@ -10,7 +10,7 @@ WSL):
   check     the dump folder (NSPs of the base, update 1.3.0 and DLCs, and prod.keys; each package is identified by
             its contents, not its file name, and an update of another version is refused), free disk and memory
   tools     the build environment, set up once and then only checked:
-              Windows + Deck: WSL and a private Arch Linux distro "AgeOfCalamityRecomp" (wsl --install archlinux --name), with
+              Windows + Deck: WSL and a private Arch Linux distro "AoC-Recomp" (wsl --install archlinux --name), with
                               tools/setup_wsl.sh --minimal inside (clang, lld, ninja, Python venv)
               Windows target: MSYS2 UCRT64 (C:/msys64; a pinned msys2-base is unpacked there if missing) with clang,
                               SDL3, Opus, libvpx, zstd and Vulkan
@@ -23,14 +23,14 @@ WSL):
   deck      dist/steamdeck: generate the C, compile and assemble (tools/build.py gen guest dist), in WSL or natively
   wingen    the generated C for Windows: copied from WSL when the Deck step made it, else generated here
   winxlate  xlate.exe, the shader translator for Windows (prebuilt/xlate/win-x64 from the release package)
-  winbuild  AgeOfCalamityRecomp.exe in MSYS2 UCRT64 (tools/build.py guest host)
-  windist   dist/windows: AgeOfCalamityRecomp.exe, its DLLs, the translator, exefs/, romfs/ (a hard link), romfs-index.bin
+  winbuild  AoC-Recomp.exe in MSYS2 UCRT64 (tools/build.py guest host)
+  windist   dist/windows: AoC-Recomp.exe, its DLLs, the translator, exefs/, romfs/ (a hard link), romfs-index.bin
   prompts   the Xbox and PlayStation button prompts (tools/make_prompts.py): the game's button textures from romfs.bin
             with Xbox or PlayStation buttons drawn over the Switch ones, into each game folder this build made
   dlss      dist/windows/nvngx_dlss.dll, NVIDIA's DLSS library, downloaded from NVIDIA's DLSS SDK repository when the PC
             has an NVIDIA RTX GPU (skipped otherwise; a failed download warns and the game runs without DLAA)
   shaders   every game shader translated into dist/windows/shader-cache and built into the GPU driver's cache
-            (tools/prepare_shaders.py, AgeOfCalamityRecomp.exe --prepare-shaders), so fights do not stutter; skipped
+            (tools/prepare_shaders.py, AoC-Recomp.exe --prepare-shaders), so fights do not stutter; skipped
             while shader-prepared.bin is newer than the translator id and of the current version
   send      the Deck folder's changed files to the Steam Deck over SSH (tools/deck/deploy.sh --no-build)
 
@@ -56,8 +56,11 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSION = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").is_file() else "?"
 BASE_ID, UPDATE_ID = "01002B00111A2000", "01002B00111A2800"
 WIN = os.name == "nt"
-DISTRO = "AgeOfCalamityRecomp"   # the private WSL distro the tools step makes
-VENV_PY = Path.home() / ".venvs" / "AgeOfCalamityRecomp" / "bin" / "python"
+DISTRO = "AoC-Recomp"   # the private WSL distro the tools step makes
+# Up to 0.3.9 the package used the base's name, AgeOfCalamityRecomp, for its WSL distro, venv, work folder and MSYS2
+# copy. An install made then keeps them (managed_distro, MSYS2_OWN, LEGACY_LINKS_SH): nothing is fetched or built again.
+LEGACY = "AgeOfCalamityRecomp"
+VENV_PY = Path.home() / ".venvs" / "AoC-Recomp" / "bin" / "python"
 # MSYS2 base, pinned (https://github.com/msys2/msys2-installer/releases/tag/2026-09-27); unpacked only when the PC has
 # no MSYS2. The packages come from MSYS2's own mirrors.
 MSYS2_SFX = ("https://github.com/msys2/msys2-installer/releases/download/2026-09-27/msys2-base-x86_64-20260927.sfx.exe",
@@ -69,7 +72,9 @@ MSYS2_PKGS = ["clang", "lld", "llvm", "ninja", "sdl3", "opus", "libvpx", "zstd",
 # still miss a DLL after a partial update; it is left alone and the build installs this copy. The folder above msys64
 # is ours because the MSYS2 archive unpacks into <parent>/msys64: with C:/ as the parent it would write over C:/msys64.
 MSYS2_CHECK = "import base64, hashlib, ssl, urllib.request, zlib, lzma, cryptography.hazmat.primitives.ciphers, lz4.block"
-MSYS2_OWN = Path("C:/AgeOfCalamityRecomp-tools/msys64")
+MSYS2_OWN = Path("C:/AoC-Recomp-tools/msys64")
+if WIN and not MSYS2_OWN.exists() and Path(f"C:/{LEGACY}-tools/msys64").exists():
+    MSYS2_OWN = Path(f"C:/{LEGACY}-tools/msys64")
 PACMAN_WAITS = (30, 90)
 MSYS2_GB = 5   # the base and the compiler packages
 GIB = 2**30
@@ -141,11 +146,11 @@ TEXT = {
     "p_base": "the base game (01002B00111A2000) is not among your NSPs (or there is more than one)",
     "p_update": "update 1.3.0 (01002B00111A2800) is not among your NSPs",
     "p_updates": "there is more than one update 1.3.0 among your NSPs; keep one",
-    "p_wrong_update": "your update is another version (v{0}; 1.4.1 is v458752). AgeOfCalamityRecomp only works "
+    "p_wrong_update": "your update is another version (v{0}; 1.4.1 is v458752). AoC Recomp only works "
                        "with update 1.3.0 (v327680): replace the update NSP with the 1.3.0 one and build again",
     "no_nsp": "there are no .nsp, .xci, .nsz or .xcz files in the chosen folder or files",
     "archive": "{} is a compressed archive: unpack it first, then choose the .nsp, .xci, .nsz or .xcz inside",
-    "wrong_build": "the extracted game code is not version 1.3.0. AgeOfCalamityRecomp only works with update 1.3.0 (v327680); "
+    "wrong_build": "the extracted game code is not version 1.3.0. AoC Recomp only works with update 1.3.0 (v327680); "
                     "1.4.1 is not accepted yet. Replace the update NSP and build again",
     "stale_exefs": "the game code extracted by an earlier attempt is not version 1.3.0: extracting again",
     "stale_romfs": "the romfs.bin of an earlier attempt is not the 1.3.0 one ({0} bytes): building it again",
@@ -373,12 +378,40 @@ def sh_quote(s: str) -> str:
     return "'" + s.replace("'", "'\\''") + "'"
 
 
+_managed = []
+
+
+def managed_distro() -> str:
+    """DISTRO, or the distro an install made by 0.3.9 or earlier has under the base's name (LEGACY) when only that
+    one exists."""
+    if not _managed:
+        try:
+            names = wsl_distros()
+        except OSError:
+            names = []
+        _managed.append(LEGACY if LEGACY in names and DISTRO not in names else DISTRO)
+    return _managed[0]
+
+
+# The venv and the work folder under the names 0.3.9 gave them stay where they are: the new names become links to
+# them (a venv cannot be moved, its scripts carry its path). Run before every command inside WSL; legacy_links on Linux.
+LEGACY_LINKS_SH = (f"for n in .venvs/{DISTRO}:.venvs/{LEGACY} {DISTRO}-build:{LEGACY}-build; do "
+                   'new=~/"${n%%:*}"; old=~/"${n#*:}"; [ -e "$new" ] || [ ! -d "$old" ] || ln -s "$old" "$new"; done')
+
+
+def legacy_links() -> None:
+    for new, old in ((f".venvs/{DISTRO}", f".venvs/{LEGACY}"), (f"{DISTRO}-build", f"{LEGACY}-build")):
+        new, old = Path.home() / new, Path.home() / old
+        if not new.exists() and not new.is_symlink() and old.is_dir():
+            new.symlink_to(old, target_is_directory=True)
+
+
 def distro(args) -> str:
-    return args.wsl_distro or DISTRO
+    return args.wsl_distro or managed_distro()
 
 
 def wsl(args, script: str, root: bool = False) -> None:
-    run(["wsl", "-d", distro(args)] + (["-u", "root"] if root else []) + ["-e", "bash", "-lc", script])
+    run(["wsl", "-d", distro(args)] + (["-u", "root"] if root else []) + ["-e", "bash", "-lc", LEGACY_LINKS_SH + "; " + script])
 
 
 def msys_root(args) -> Path:
@@ -484,7 +517,7 @@ def volume_fs(path: Path) -> str:
 def game_open() -> bool:
     """Windows refuses to open a running exe for writing, and only this folder's copy counts."""
     try:
-        open(ROOT / "dist/windows/AgeOfCalamityRecomp.exe", "r+b").close()
+        open(ROOT / "dist/windows/AoC-Recomp.exe", "r+b").close()
     except PermissionError:
         return True
     except OSError:
@@ -586,17 +619,17 @@ def tools_wsl(args) -> None:
         raise StepFailed(tr("need_wsl"))
     d = distro(args)
     if d not in wsl_distros():
-        if args.wsl_distro and args.wsl_distro != DISTRO:
+        if args.wsl_distro and args.wsl_distro not in (DISTRO, LEGACY):
             raise StepFailed(tr("no_distro", d))
         out(tr("wsl_install", d))
-        loc = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AgeOfCalamityRecomp" / "wsl"
+        loc = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AoC-Recomp" / "wsl"
         loc.mkdir(parents=True, exist_ok=True)
         try:
             run(["wsl", "--install", "archlinux", "--name", d, "--location", loc, "--no-launch"])
         except StepFailed:   # --name and --location need WSL 2.4 or newer (Windows 10 may ship an older one)
             raise StepFailed(tr("wsl_old"))
     # The managed distro runs as root (the Arch image's default user); a distro of the user's own runs as its user.
-    wsl(args, f"cd {sh_quote(wsl_path(ROOT))} && bash tools/setup_wsl.sh --minimal", root=d == DISTRO)
+    wsl(args, f"cd {sh_quote(wsl_path(ROOT))} && bash tools/setup_wsl.sh --minimal", root=d == managed_distro())
 
 
 def download(url: str, sha: str, dst: Path) -> None:
@@ -857,10 +890,10 @@ def link_dlc(dist_romfs: Path) -> None:
 def s_deck(args) -> str:
     extra = " --with-romfs" if args.with_romfs else ""
     if WIN:
-        wsl(args, f"cd {sh_quote(wsl_path(ROOT))} && . ~/.venvs/AgeOfCalamityRecomp/bin/activate && "
-                  f"python3 -u tools/build.py --work ~/AgeOfCalamityRecomp-build gen guest dist{extra}", root=distro(args) == DISTRO)
+        wsl(args, f"cd {sh_quote(wsl_path(ROOT))} && . ~/.venvs/AoC-Recomp/bin/activate && "
+                  f"python3 -u tools/build.py --work ~/AoC-Recomp-build gen guest dist{extra}", root=distro(args) == managed_distro())
     else:
-        run([tool_python(), "-u", ROOT / "tools/build.py", "--work", Path.home() / "AgeOfCalamityRecomp-build", "gen", "guest", "dist"]
+        run([tool_python(), "-u", ROOT / "tools/build.py", "--work", Path.home() / "AoC-Recomp-build", "gen", "guest", "dist"]
             + (["--with-romfs"] if args.with_romfs else []), cwd=str(ROOT))
     return "ok"
 
@@ -872,9 +905,9 @@ def s_wingen(args) -> str:
         return "ok"
     # the Deck step generated it in WSL: copy only the files that changed
     w = wsl_path(gen)
-    wsl(args, "cd ~/AgeOfCalamityRecomp-build/generated && n=0 && while IFS= read -r -d '' f; do d=" + sh_quote(w) + "\"/$f\"; "
+    wsl(args, "cd ~/AoC-Recomp-build/generated && n=0 && while IFS= read -r -d '' f; do d=" + sh_quote(w) + "\"/$f\"; "
               "if ! cmp -s \"$f\" \"$d\"; then mkdir -p \"$(dirname \"$d\")\"; cp \"$f\" \"$d\"; n=$((n+1)); fi; "
-              "done < <(find . -type f -print0) && echo \"$n generated files copied\"", root=distro(args) == DISTRO)
+              "done < <(find . -type f -print0) && echo \"$n generated files copied\"", root=distro(args) == managed_distro())
     return "ok"
 
 
@@ -891,14 +924,14 @@ def s_winxlate(args) -> str:
     if not args.deck and not wsl_ready():
         raise StepFailed(tr("no_xlate"))
     w = wsl_path(host)
-    wsl(args, f"cd {sh_quote(wsl_path(ROOT))} && . ~/.venvs/AgeOfCalamityRecomp/bin/activate && "
-              f"( [ -x ~/AgeOfCalamityRecomp-build/xlate/xlate ] || python3 tools/build_xlate.py --out ~/AgeOfCalamityRecomp-build/xlate "
-              f"--sysroot ~/AgeOfCalamityRecomp-build/toolchain/sniper ) && "
-              f"if [ -f '{w}/xlate.exe' ] && cmp -s ~/AgeOfCalamityRecomp-build/xlate/xlate.id '{w}/xlate.id'; then "
-              f"echo 'Windows translator up to date'; else B=~/AgeOfCalamityRecomp-build/xlate && rm -rf /tmp/AgeOfCalamityRecomp-xlwin && "
+    wsl(args, f"cd {sh_quote(wsl_path(ROOT))} && . ~/.venvs/AoC-Recomp/bin/activate && "
+              f"( [ -x ~/AoC-Recomp-build/xlate/xlate ] || python3 tools/build_xlate.py --out ~/AoC-Recomp-build/xlate "
+              f"--sysroot ~/AoC-Recomp-build/toolchain/sniper ) && "
+              f"if [ -f '{w}/xlate.exe' ] && cmp -s ~/AoC-Recomp-build/xlate/xlate.id '{w}/xlate.id'; then "
+              f"echo 'Windows translator up to date'; else B=~/AoC-Recomp-build/xlate && rm -rf /tmp/AoC-Recomp-xlwin && "
               f"dotnet publish \"$B/xlate-src/xlate.csproj\" -c Release -r win-x64 --self-contained -p:PublishAot=false "
-              f"-p:PublishSingleFile=true -p:InvariantGlobalization=true -p:RyuSrc=\"$B/ryujinx\" -o /tmp/AgeOfCalamityRecomp-xlwin "
-              f"| tail -2 && cp /tmp/AgeOfCalamityRecomp-xlwin/xlate.exe '{w}/' && cp \"$B/xlate.id\" '{w}/'; fi")
+              f"-p:PublishSingleFile=true -p:InvariantGlobalization=true -p:RyuSrc=\"$B/ryujinx\" -o /tmp/AoC-Recomp-xlwin "
+              f"| tail -2 && cp /tmp/AoC-Recomp-xlwin/xlate.exe '{w}/' && cp \"$B/xlate.id\" '{w}/'; fi")
     return "ok"
 
 
@@ -919,12 +952,13 @@ def s_windist(args) -> str:
             return
         shutil.copy2(a, b)
 
-    for f in ("AgeOfCalamityRecomp.exe", "xlate.exe", "xlate.id", "romfs-index.bin"):
+    for f in ("AoC-Recomp.exe", "xlate.exe", "xlate.id", "romfs-index.bin"):
         copy(src / f, dist / f)
-    # the DLLs AgeOfCalamityRecomp.exe imports from MSYS2 (SDL3, libopus and what they pull in)
+    (dist / f"{LEGACY}.exe").unlink(missing_ok=True)   # the executable's name up to 0.3.9, left by a build of then
+    # the DLLs AoC-Recomp.exe imports from MSYS2 (SDL3, libopus and what they pull in)
     # from "/": ldd resolves like the loader, current folder included, and a shell that keeps the caller's folder
     # (CHERE_INVOKING) would find the launcher's own SDL3.dll there instead of MSYS2's and leave the game without one
-    p = capture([msys_root(args) / "usr/bin/bash.exe", "-lc", f"cd / && ldd {sh_quote(msys_path(dist / 'AgeOfCalamityRecomp.exe'))}"],
+    p = capture([msys_root(args) / "usr/bin/bash.exe", "-lc", f"cd / && ldd {sh_quote(msys_path(dist / 'AoC-Recomp.exe'))}"],
                 env=msys_env())
     lines = p.stdout.decode("utf-8", "replace").splitlines()
     dlls = [l.split("=>")[1].split("(")[0].strip() for l in lines if "/ucrt64/" in l]
@@ -949,7 +983,7 @@ def s_windist(args) -> str:
     shutil.copy2(ROOT / "tools/windows/monitor.bat", dist / "monitor.bat")
     ini = dist / "settings.ini"
     if not ini.exists():
-        ini.write_text("# Age of Calamity Recomp settings. The menu (F1) writes here.\n", encoding="utf-8")
+        ini.write_text("# AoC Recomp settings. The menu (F1) writes here.\n", encoding="utf-8")
     out(tr("folder_ok", dist))
     return "ok"
 
@@ -971,7 +1005,7 @@ def s_prompts(args) -> str:
     return "ok"
 
 
-# ---- NVIDIA DLSS (runtime/vk_dlaa.c): NGX loads nvngx_dlss.dll from the folder of AgeOfCalamityRecomp.exe. The package
+# ---- NVIDIA DLSS (runtime/vk_dlaa.c): NGX loads nvngx_dlss.dll from the folder of AoC-Recomp.exe. The package
 # does not ship it: NVIDIA's own copy comes from the DLSS SDK repository (NVIDIA RTX SDK license) at a pinned tag and
 # hash, as TotK's installer gets it.
 DLSS_DLL = "nvngx_dlss.dll"
@@ -1053,6 +1087,8 @@ def s_send(args) -> str:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # the launcher reads UTF-8
+    if not WIN:
+        legacy_links()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--game-dir", type=Path, default=None,
                     help='folder with the NSPs and prod.keys (default "Game Files" when no --nsp is given)')
@@ -1086,7 +1122,7 @@ def main() -> int:
     if not args.keys.is_file() and args.keys.with_name("prod.keys.txt").is_file():   # saved by Notepad, extension hidden
         args.keys = args.keys.with_name("prod.keys.txt")
     if args.win_work is None:
-        args.win_work = Path("C:/AgeOfCalamityRecomp-win") if Path("C:/AgeOfCalamityRecomp-win/host").is_dir() else ROOT / "build/win"
+        args.win_work = Path("C:/AoC-Recomp-win") if Path("C:/AoC-Recomp-win/host").is_dir() else ROOT / "build/win"
     if args.prepare:   # the build for this PC: Windows folder on Windows, Deck/Linux folder on Linux
         args.windows, args.deck = WIN, not WIN
     if not (args.deck or args.windows):
@@ -1111,7 +1147,7 @@ def main() -> int:
     for old in sorted(logs.glob("forge-*.log"))[:-9]:   # keep the last ten
         old.unlink(missing_ok=True)
     LOG = open(logs / time.strftime("forge-%Y%m%d-%H%M%S.log"), "w", encoding="utf-8")
-    out(f"AgeOfCalamityRecomp {VERSION}, {' '.join(sys.argv[1:])}")
+    out(f"AoC Recomp {VERSION}, {' '.join(sys.argv[1:])}")
     for sid, _ in plan:
         out(f"@@PLAN {sid} {tr('t_' + sid)}")
     PROGRESS.start(plan, args.prepare)

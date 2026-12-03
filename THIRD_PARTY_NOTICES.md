@@ -30,7 +30,7 @@ GPL-2.0 ou posterior, GPL-3.0), com os cabeçalhos originais preservados nos arq
 
 The Astral Chain runtime already carries code from other projects. The rows below are copied from its
 `THIRD_PARTY_NOTICES.md` (same commit as above) and apply to our `runtime/` files of the same name (`totk.exe` /
-`astralchain.exe` there is `AgeOfCalamityRecomp` here).
+`astralchain.exe` there is `AoC-Recomp` here).
 
 | Component | Source and commit | License | Used in |
 |---|---|---|---|
